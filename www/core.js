@@ -281,6 +281,79 @@
     return days > 30 ? `最後のバックアップから ${days} 日たっています。設定から書き出しておくと安心です。` : "";
   }
 
+  // ---- 祝日・営業日（内閣府「国民の祝日」CSV https://www8.cao.go.jp/chosei/shukujitsu/syukujitsu.csv、確認日 2026-11-23。2027 年まで）
+  // 表に無い年は計算で補う：固定日の祝日、ハッピーマンデー、春分・秋分の近似式、振替休日（日曜の祝日の翌平日）、国民の休日（祝日に挟まれた平日）
+  const HOLIDAYS = new Set([
+    "2026-01-01", "2026-01-12", "2026-02-11", "2026-02-23", "2026-03-20", "2026-04-29", "2026-05-03", "2026-05-04", "2026-05-05", "2026-05-06", "2026-07-20", "2026-08-11", "2026-09-21", "2026-09-22", "2026-09-23", "2026-10-12", "2026-11-03", "2026-11-23",
+    "2027-01-01", "2027-01-11", "2027-02-11", "2027-02-23", "2027-03-21", "2027-03-22", "2027-04-29", "2027-05-03", "2027-05-04", "2027-05-05", "2027-07-19", "2027-08-11", "2027-09-20", "2027-09-23", "2027-10-11", "2027-11-03", "2027-11-23",
+  ]);
+  const HOLIDAY_TABLE_UNTIL = 2027;
+  const nthMonday = (y, m, n) => { const first = new Date(y, m - 1, 1).getDay(); const d = 1 + ((8 - first) % 7) + (n - 1) * 7; return toDate(y, m, d); };
+  const equinox = (y, spring) => Math.floor((spring ? 20.8431 : 23.2488) + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4));
+  function computedHolidays(y) {
+    const base = [toDate(y, 1, 1), nthMonday(y, 1, 2), toDate(y, 2, 11), toDate(y, 2, 23), toDate(y, 3, equinox(y, true)), toDate(y, 4, 29), toDate(y, 5, 3), toDate(y, 5, 4), toDate(y, 5, 5),
+      nthMonday(y, 7, 3), toDate(y, 8, 11), nthMonday(y, 9, 3), toDate(y, 9, equinox(y, false)), nthMonday(y, 10, 2), toDate(y, 11, 3), toDate(y, 11, 23)];
+    const set = new Set(base);
+    // 振替休日：日曜の祝日のあと、最初の祝日でない日
+    base.forEach(s => { let d = parse(s); if (d.getDay() !== 0) return; do { d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1); } while (set.has(toDate(d.getFullYear(), d.getMonth() + 1, d.getDate()))); set.add(toDate(d.getFullYear(), d.getMonth() + 1, d.getDate())); });
+    // 国民の休日：前日と翌日が祝日の平日（敬老の日と秋分の日の間）
+    base.forEach(s => { const d = parse(s); const n2 = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 2); const n1 = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+      if (set.has(toDate(n2.getFullYear(), n2.getMonth() + 1, n2.getDate())) && n1.getDay() !== 0 && !set.has(toDate(n1.getFullYear(), n1.getMonth() + 1, n1.getDate()))) set.add(toDate(n1.getFullYear(), n1.getMonth() + 1, n1.getDate())); });
+    return set;
+  }
+  const computedCache = new Map();
+  function isHoliday(s) {
+    if (!s) return false;
+    const y = +s.slice(0, 4);
+    if (y <= HOLIDAY_TABLE_UNTIL && y >= 2026) return HOLIDAYS.has(s);
+    if (!computedCache.has(y)) computedCache.set(y, computedHolidays(y));
+    return computedCache.get(y).has(s);
+  }
+  const isWeekend = s => { const w = parse(s).getDay(); return w === 0 || w === 6; };
+  const isBusinessDay = s => !!s && !isWeekend(s) && !isHoliday(s);
+  const shiftDays = (s, n) => { const d = parse(s); const e = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); return toDate(e.getFullYear(), e.getMonth() + 1, e.getDate()); };
+  function prevBusinessDay(s, inclusive = false) { let d = inclusive ? s : shiftDays(s, -1); let guard = 0; while (!isBusinessDay(d) && guard++ < 14) d = shiftDays(d, -1); return d; }
+  // 期日が土日祝なら、その前の営業日（設定「期限が土日祝なら前の平日に」）
+  const businessDue = (due, settings) => (!due || (settings && settings.dueBusinessDay === false)) ? due : prevBusinessDay(due, true);
+  // 通知する日：期日（土日祝なら前の営業日）の前の営業日。例：期日 月曜 → 前の金曜。期日 土曜 → 実質の期日は金曜、通知は木曜
+  function reminderDate(due) {
+    if (!due) return "";
+    const effective = prevBusinessDay(due, true);
+    return prevBusinessDay(effective, false);
+  }
+  // 通知の一覧：未入金の請求書で、通知日が today 以降のもの。id は書類 id から作る数（ネイティブの通知 id は整数）
+  const numericId = s => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return (h % 2000000000) + 1; };
+  function reminders(docs, today = todayStr(), hour = 9) {
+    return (docs || []).filter(d => d.kind === "請求書" && !d.paid && d.due).map(d => ({ docId: d.id, id: numericId(d.id), at: reminderDate(d.due), due: d.due,
+      title: `${d.to || "取引先"} の請求 ${d.no || ""}`.trim(), body: `お支払期限 ${fmtDate(d.due)}${isBusinessDay(d.due) ? "" : "（土日祝のため前の営業日までに）"}。未入金です。`, hour }))
+      .filter(r => r.at >= today).sort((a, b) => a.at.localeCompare(b.at));
+  }
+  // カレンダー用 ICS（終日の予定。端末のカレンダーが読み込む。期日の前日 9 時に予備の通知）
+  function icsEvent(doc, me = {}, now = new Date()) {
+    if (!doc || !doc.due) return "";
+    const d = doc.due.replace(/-/g, ""), next = shiftDays(doc.due, 1).replace(/-/g, "");
+    const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+    const esc = s => String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+    const label = DUE_LABEL[doc.kind] || "期限";
+    return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//256//Seikyusho//JA", "BEGIN:VEVENT", `UID:${doc.id || d}@seikyusho.256company.com`, `DTSTAMP:${stamp}`,
+      `DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${next}`, `SUMMARY:${esc(`${doc.kind} ${doc.no || ""} ${doc.to || ""} ${label}`)}`,
+      `DESCRIPTION:${esc(`${doc.subject || ""}${me.name ? `（${me.name}）` : ""}`)}`, "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${esc(label)}`, "TRIGGER:-P1D", "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n") + "\r\n";
+  }
+
+  // 取引先ごとの一覧：取引先名でまとめ、未入金の合計（請求書の差引）と件数。新しい書類がある取引先が先
+  function groupByClient(docs, opt) {
+    const m = new Map();
+    (docs || []).slice().sort((a, b) => (b.date + b.no).localeCompare(a.date + a.no)).forEach(d => {
+      const k = String(d.to || "").trim() || "（取引先なし）";
+      if (!m.has(k)) m.set(k, { name: k, docs: [], unpaid: 0, unpaidCount: 0, total: 0 });
+      const g = m.get(k); g.docs.push(d);
+      const amt = shownAmount(d, calc(d.lines, docCalcOpt(d, opt)));
+      if (SALES_KINDS.includes(d.kind)) g.total += amt;
+      if (d.kind === "請求書" && !d.paid) { g.unpaid += amt; g.unpaidCount++; }
+    });
+    return [...m.values()];
+  }
+
   // 発行者（自分）の情報が未設定か（初回の導線）
   const meMissing = me => !me || !String(me.name || "").trim();
 
@@ -293,6 +366,6 @@
     return bad;
   }
 
-  const api = { KINDS, PREFIX, FREE_DOCS, TRASH_DAYS, SALES_KINDS, DEFAULT_REDUCED, DUE_LABEL, hasDue, isSubtotal, subtotals, moveLine, duplicateLine, purgeTrash, trashDaysLeft, matchDoc, salesCsv, COLORS, WH_LIMIT, roundBy, hasPrice, lineAmount, calc, docCalcOpt, shownAmount, nextNo, defaultDue, isOverdue, setPaid, isRegNo, normalizeRegNo, convert, canCreate, freeLeft, reviewUnlocked, applyReviewCode, isPro, backup, restore, mergeDocs, sealLines, sealSquareText, SEAL_FONTS, SEAL_PRESETS, sealPreset, sealCenterDefault, isReduced, groupByMonth, monthTotalLabel, clientSuggest, clientFromDoc, applyClient, recentClients, recentItems, shouldAskReview, backupWarning, meMissing, validate, fmtDate, yen, todayStr };
+  const api = { KINDS, PREFIX, FREE_DOCS, TRASH_DAYS, SALES_KINDS, DEFAULT_REDUCED, DUE_LABEL, hasDue, isSubtotal, subtotals, moveLine, duplicateLine, purgeTrash, trashDaysLeft, matchDoc, salesCsv, COLORS, WH_LIMIT, roundBy, hasPrice, lineAmount, calc, docCalcOpt, shownAmount, nextNo, defaultDue, isOverdue, setPaid, isRegNo, normalizeRegNo, convert, canCreate, freeLeft, reviewUnlocked, applyReviewCode, isPro, backup, restore, mergeDocs, sealLines, sealSquareText, SEAL_FONTS, SEAL_PRESETS, sealPreset, sealCenterDefault, isReduced, groupByMonth, monthTotalLabel, clientSuggest, clientFromDoc, applyClient, recentClients, recentItems, shouldAskReview, backupWarning, meMissing, validate, fmtDate, yen, todayStr, HOLIDAY_TABLE_UNTIL, isHoliday, isBusinessDay, prevBusinessDay, businessDue, reminderDate, reminders, icsEvent, groupByClient, shiftDays };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SeikyushoCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

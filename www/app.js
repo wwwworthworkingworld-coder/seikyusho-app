@@ -19,7 +19,7 @@
 
   // ---- 保存（アプリ専用の領域。この端末の中だけ）
   const EMPTY = () => ({ docs: [], trash: [], clients: [], items: [], me: { name: "", person: "", addr: "", tel: "", fax: "", mail: "", reg: "", taxable: true, bank: "" },
-    settings: { rounding: "floor", rates: [10, 8], reduced: [8], defaultRate: 10, inclusiveDefault: false, color: "navy", seal: { type: "none" }, logo: "", prefix: Object.assign({}, C.PREFIX), yearInNo: true, created: 0, lastBackup: "", launches: 0, reviewAsked: false, text: { greet: {}, feeNote: undefined, memoDefault: "" } } });
+    settings: { rounding: "floor", rates: [10, 8], reduced: [8], defaultRate: 10, inclusiveDefault: false, remind: false, dueBusinessDay: true, color: "navy", seal: { type: "none" }, logo: "", prefix: Object.assign({}, C.PREFIX), yearInNo: true, created: 0, lastBackup: "", launches: 0, reviewAsked: false, text: { greet: {}, feeNote: undefined, memoDefault: "" } } });
   async function load() {
     try {
       const raw = native ? (await P.Preferences.get({ key: KEY })).value : localStorage.getItem(KEY);
@@ -42,8 +42,8 @@
       try { if (native) await P.Preferences.set({ key: KEY, value }); else localStorage.setItem(KEY, value); }
       catch (e) { toast("保存できませんでした"); }
     };
-    if (now) return run();
-    saveTimer = setTimeout(run, 400);
+    if (now) { await run(); scheduleReminders(); return; }
+    saveTimer = setTimeout(() => { run(); scheduleReminders(); }, 400);
   }
 
   let data = await load();
@@ -51,7 +51,7 @@
   let purchased = false;   // 有料機能が使えるか（購入済み、または Android の審査用解除）
   let bought = false;      // 実際に購入済みか（復元・購入の処理はこちらだけ見る）
   const refreshPro = () => { purchased = C.isPro(data.settings, bought, platform); };
-  let kindFilter = "", search = "", unpaidOnly = false, csvScope = "sales";
+  let kindFilter = "", search = "", unpaidOnly = false, byClient = false, csvScope = "sales";
   let tId;
   const years = () => { const s = new Set(data.docs.map(d => +String(d.date || "").slice(0, 4)).filter(Boolean)); s.add(+today().slice(0, 4)); return [...s].sort((a, b) => b - a); };
   function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(tId); tId = setTimeout(() => t.classList.remove("show"), 2400); }
@@ -103,17 +103,25 @@
     $("backupWarn").hidden = !w; $("backupWarn").textContent = w;
     if (empty) return;
     // 種類のチップの横に「未入金だけ」（請求書の未入金・期限超過だけを見る）
+    const extra = document.createElement("span"); extra.className = "chips";
     const un = document.createElement("button"); un.type = "button"; un.className = "chip unpaid-chip"; un.textContent = "未入金だけ"; un.setAttribute("aria-pressed", String(unpaidOnly));
     un.onclick = () => { unpaidOnly = !unpaidOnly; renderDocs(); };
-    chips($("kindFilter"), [["", "すべて"], ...C.KINDS.map(k => [k, k])], kindFilter, v => { kindFilter = v; renderDocs(); }, un);
+    // 取引先ごと：取引先でまとめて、未入金の合計と件数を出す（請求先ごとの管理）
+    const bc = document.createElement("button"); bc.type = "button"; bc.className = "chip"; bc.textContent = "取引先ごと"; bc.setAttribute("aria-pressed", String(byClient));
+    bc.onclick = () => { byClient = !byClient; renderDocs(); };
+    extra.appendChild(un); extra.appendChild(bc);
+    chips($("kindFilter"), [["", "すべて"], ...C.KINDS.map(k => [k, k])], kindFilter, v => { kindFilter = v; renderDocs(); }, extra);
     const q = search.trim(), td = today();
     const docs = data.docs.filter(d => (!kindFilter || d.kind === kindFilter) && (!unpaidOnly || (d.kind === "請求書" && !d.paid)) && C.matchDoc(d, q));
-    const groups = C.groupByMonth(docs, baseOpt(), kindFilter ? [kindFilter] : C.SALES_KINDS);
+    const groups = byClient ? C.groupByClient(docs, baseOpt()) : C.groupByMonth(docs, baseOpt(), kindFilter ? [kindFilter] : C.SALES_KINDS);
     const box = $("docList"); box.innerHTML = "";
     if (!groups.length) { box.innerHTML = '<ul class="doclist"><li class="empty">見つかりませんでした</li></ul>'; return; }
     groups.forEach(g => {
       const h = document.createElement("div"); h.className = "month";
-      h.innerHTML = `<span>${g.month.replace("-", "年")}月　${g.docs.length}件</span><span class="mt"><small>${esc(C.monthTotalLabel(kindFilter))}</small><b>${yen(g.total)}</b></span>`;
+      if (byClient) h.innerHTML = `<span><b class="cn">${esc(g.name)}</b>　${g.docs.length}件</span><span class="mt"><small>${g.unpaidCount ? `未入金 ${g.unpaidCount}件` : "未入金なし"}</small><b class="${g.unpaidCount ? "due" : ""}">${g.unpaidCount ? yen(g.unpaid) : yen(g.total)}</b></span>`;
+      else h.innerHTML = `<span>${g.month.replace("-", "年")}月　${g.docs.length}件</span><span class="mt"><small>${esc(C.monthTotalLabel(kindFilter))}</small><b>${yen(g.total)}</b></span>`;
+      // 取引先ごとの見出しをタップ → その取引先で検索（1 社だけを見る）
+      if (byClient && g.name !== "（取引先なし）") { h.classList.add("tap"); h.onclick = () => { search = g.name; $("search").value = g.name; renderDocs(); }; }
       box.appendChild(h);
       const ul = document.createElement("ul"); ul.className = "doclist";
       g.docs.forEach(d => {
@@ -144,7 +152,7 @@
   function blankLine(rate) { return { item: "", qty: 1, unit: "", price: "", rate: rate === undefined ? data.settings.defaultRate : rate }; }
   function newDoc(kind) {
     const date = today();
-    cur = { id: newId(), kind, no: C.nextNo(data.docs, kind, data.settings), date, due: C.defaultDue(kind, date), to: "", honor: "御中", toZip: "", toAddr: "", toDept: "", toPerson: "", subject: "", wh: false, inclusive: !!data.settings.inclusiveDefault, memo: (data.settings.text && data.settings.text.memoDefault) || "",
+    cur = { id: newId(), kind, no: C.nextNo(data.docs, kind, data.settings), date, due: C.businessDue(C.defaultDue(kind, date), data.settings), to: "", honor: "御中", toZip: "", toAddr: "", toDept: "", toPerson: "", subject: "", wh: false, inclusive: !!data.settings.inclusiveDefault, memo: (data.settings.text && data.settings.text.memoDefault) || "",
       lines: [blankLine()], paid: false, updated: new Date().toISOString(), isNew: true };
     renderEdit();
   }
@@ -174,7 +182,7 @@
     chips($("kindChips"), C.KINDS.map(k => [k, k]), d.kind, k => {
       const old = d.kind; d.kind = k;
       if (!d.no || d.no.startsWith((data.settings.prefix[old] || C.PREFIX[old]) + "-")) d.no = C.nextNo(data.docs.filter(x => x !== d), k, data.settings);
-      d.due = C.defaultDue(k, d.date); commit(); renderEdit();
+      d.due = C.businessDue(C.defaultDue(k, d.date), data.settings); commit(); renderEdit();
     });
     renderClientChips();
     $("to").value = d.to || ""; $("honor").value = d.honor || "御中";
@@ -205,6 +213,7 @@
       const b = document.createElement("button"); b.type = "button"; b.className = "secondary"; b.textContent = `この内容で${k}を作る`;
       b.onclick = () => convertTo(k); box.appendChild(b);
     });
+    $("calBtn").hidden = !(C.hasDue(d.kind) && d.due);
     $("paidBtn").hidden = d.kind !== "請求書"; $("paidBtn").textContent = d.paid ? `未入金に戻す${d.paidAt ? `（入金日 ${d.paidAt.replace(/-/g, "/")}）` : ""}` : "入金済みにする";
     $("docActions").hidden = !!d.isNew;
     renderTotal();
@@ -285,7 +294,7 @@
   $("itemSearch").addEventListener("input", () => renderEdit());
   // 値引き行：正の数で入れて内部で負にする（数字キーパッドに「−」が無いため）
   $("addDiscount").onclick = () => { cur.lines.push({ item: "値引き", qty: 1, unit: "", price: "", rate: data.settings.defaultRate, discount: true }); commit(); renderLines(); setTimeout(() => { const els = $("lines").querySelectorAll(".price"); els[els.length - 1].focus(); }, 30); };
-  ["to", "no", "date", "due", "subject", "memo", "toZip", "toAddr", "toDept", "toPerson"].forEach(k => { $(k).addEventListener("input", () => { cur[k] = $(k).value; if (k === "date" && C.hasDue(cur.kind)) { cur.due = C.defaultDue(cur.kind, cur.date); $("due").value = cur.due; } if (k === "to") renderClientChips(); commit(); }); });
+  ["to", "no", "date", "due", "subject", "memo", "toZip", "toAddr", "toDept", "toPerson"].forEach(k => { $(k).addEventListener("input", () => { cur[k] = $(k).value; if (k === "date" && C.hasDue(cur.kind)) { cur.due = C.businessDue(C.defaultDue(cur.kind, cur.date), data.settings); $("due").value = cur.due; } if (k === "to") renderClientChips(); commit(); }); });
   $("honor").onchange = () => { cur.honor = $("honor").value; commit(); };
   $("wh").onchange = () => { cur.wh = $("wh").checked; commit(); };
   $("inclusive").onchange = () => { cur.inclusive = $("inclusive").checked; commit(); renderLines(); };
@@ -298,6 +307,11 @@
     toast(`${cur.from} と同じ内容で ${next} ${cur.no} を作りました`);
   };
   $("paidBtn").onclick = () => { C.setPaid(cur, !cur.paid); commit(); renderEdit(); toast(cur.paid ? `入金済みにしました（入金日 ${cur.paidAt.replace(/-/g, "/")}）` : "未入金に戻しました"); };
+  // 期日をカレンダーへ：ICS を共有シートで渡す（端末のカレンダーが読み込む。Google カレンダーを同期していればそちらにも載る）
+  $("calBtn").onclick = async () => {
+    try { if (await shareText(C.icsEvent(cur, data.me), `${cur.kind}_${String(cur.no || "").replace(/[^\w-]/g, "")}.ics`, "text/calendar")) toast("カレンダーに登録する予定を渡しました"); }
+    catch (e) { toast("渡せませんでした"); }
+  };
   $("dupBtn").onclick = () => {
     if (!tryCreate()) return;
     const n = C.convert(cur, cur.kind, data.docs, data.settings, new Date(), newId()); delete n.from; delete n.isNew;
@@ -500,6 +514,7 @@
     // 売上 CSV の年と範囲
     chips($("csvScope"), [["sales", "請求書・領収書だけ"], ["all", "全部"]], csvScope, v => { csvScope = v; renderSettings(); });
     const cy = $("csvYear"), ys = years(); cy.innerHTML = ys.map(y => `<option value="${y}">${y}年</option>`).join(""); if (!ys.includes(+cy.value)) cy.value = String(ys[0]);
+    renderRemind();
     $("lastBackup").textContent = s.lastBackup ? `最後のバックアップ：${new Date(s.lastBackup).toLocaleDateString("ja-JP")}` : "まだバックアップを書き出していません。";
     renderBuy();
   }
@@ -508,6 +523,41 @@
   $("yearInNo").onchange = () => { data.settings.yearInNo = $("yearInNo").checked; save(); };
   $("goTitle").onchange = () => { data.settings.go = $("goTitle").checked; save(); };
   $("inclusiveDefault").onchange = () => { data.settings.inclusiveDefault = $("inclusiveDefault").checked; save(); };
+  $("dueBusinessDay").onchange = () => { data.settings.dueBusinessDay = $("dueBusinessDay").checked; save(); };
+
+  // ---- 期日の通知（端末のローカル通知。未入金の請求書の支払期限の前日。前日や期日が土日祝なら、その前の平日の 9 時）
+  const notif = () => P.LocalNotifications;
+  let remindTimer;
+  function renderRemind() {
+    const s = data.settings;
+    $("remind").checked = !!s.remind; $("dueBusinessDay").checked = s.dueBusinessDay !== false;
+    const list = C.reminders(data.docs);
+    $("remindNote").textContent = !native ? "通知はアプリ（iPhone／Android）で使えます。" : !s.remind ? "オンにすると、通知の許可を求めます。" : list.length ? `次の通知：${list[0].at.replace(/-/g, "/")} 9:00　${list[0].title}（全 ${list.length} 件）` : "未入金の請求書がないので、予定している通知はありません。";
+  }
+  async function scheduleReminders() {
+    if (!native || !notif()) return;
+    clearTimeout(remindTimer);
+    remindTimer = setTimeout(async () => {
+      try {
+        const pending = await notif().getPending();
+        if (pending && pending.notifications && pending.notifications.length) await notif().cancel({ notifications: pending.notifications.map(n => ({ id: n.id })) });
+        if (!data.settings.remind) return;
+        const perm = await notif().checkPermissions(); if (perm.display !== "granted") return;
+        const list = C.reminders(data.docs).slice(0, 60);
+        if (!list.length) return;
+        await notif().schedule({ notifications: list.map(r => ({ id: r.id, title: r.title, body: r.body, schedule: { at: new Date(+r.at.slice(0, 4), +r.at.slice(5, 7) - 1, +r.at.slice(8, 10), r.hour, 0, 0), allowWhileIdle: true }, extra: { docId: r.docId } })) });
+      } catch (e) { /* 通知が出せなくても書類の保存には影響させない */ }
+    }, 600);
+  }
+  $("remind").onchange = async () => {
+    const on = $("remind").checked;
+    if (on && native && notif()) {
+      try { const p = await notif().requestPermissions(); if (p.display !== "granted") { $("remind").checked = false; toast("通知が許可されていません。設定アプリで許可すると使えます"); return; } }
+      catch (e) { $("remind").checked = false; toast("通知を設定できませんでした"); return; }
+    }
+    data.settings.remind = on; await save(true); renderRemind(); toast(on ? "支払期限の前日に通知します" : "通知をやめました");
+  };
+  if (native && notif()) notif().addListener("localNotificationActionPerformed", ev => { const id = ev && ev.notification && ev.notification.extra && ev.notification.extra.docId; if (id && data.docs.some(d => d.id === id)) openDoc(id); });
   $("csvBtn").onclick = async () => {
     const y = +$("csvYear").value;
     const kinds = csvScope === "all" ? null : C.SALES_KINDS;

@@ -125,6 +125,10 @@ input[type=search]{margin-bottom:12px;background:var(--paper)}
 .month b{font-size:15px;color:var(--ink);font-variant-numeric:tabular-nums}
 .month .mt{text-align:right}
 .month .mt small{display:block;font-size:11px;color:var(--ink-2);line-height:1.2}
+.month .cn{color:var(--ink);font-size:15px}
+.month.tap{cursor:pointer}
+.month.tap .cn::after{content:" ›";color:var(--ink-2)}
+.month .mt b.due{color:var(--alert)}
 .doclist{list-style:none;margin:0 0 10px;padding:0;background:var(--paper);border:1px solid var(--rule);border-radius:var(--radius);box-shadow:var(--shadow)}
 .doclist li{display:grid;grid-template-columns:auto 1fr auto;gap:0 12px;align-items:center;padding:11px 12px;border-bottom:1px solid var(--rule)}
 .doclist li:last-child{border-bottom:0}

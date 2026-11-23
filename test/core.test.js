@@ -450,6 +450,57 @@ t("K 初回の導線：屋号が空なら未設定", () => {
   assert.strictEqual(C.meMissing({ name: "" }), true); assert.strictEqual(C.meMissing({ name: "  " }), true); assert.strictEqual(C.meMissing({ name: "サンプル工房" }), false); assert.strictEqual(C.meMissing(null), true);
 });
 
+// ---- 期日の通知・祝日・取引先ごと（2026-11-23）
+t("祝日：内閣府の表（2026〜2027）。振替休日・国民の休日も。表に無い年は計算で補う", () => {
+  ["2026-01-01", "2026-05-06", "2026-09-22", "2027-03-22", "2027-11-23"].forEach(d => assert.ok(C.isHoliday(d), d));
+  ["2026-05-07", "2026-11-24", "2027-03-23"].forEach(d => assert.ok(!C.isHoliday(d), d));
+  // 2028：成人の日（1 月第 2 月曜）1/10、春分 3/20、敬老の日 9/18・秋分 9/22、スポーツの日 10/9、2029-04-29 が日曜 → 4/30 振替
+  ["2028-01-10", "2028-03-20", "2028-09-18", "2028-09-22", "2028-10-09", "2029-04-30", "2028-11-23"].forEach(d => assert.ok(C.isHoliday(d), d));
+  assert.ok(!C.isHoliday("2028-01-11") && !C.isHoliday("2029-05-01"));
+  assert.ok(C.isBusinessDay("2026-11-24") && !C.isBusinessDay("2026-11-22") && !C.isBusinessDay("2026-11-23"));
+});
+t("期日の通知日：期日の前の営業日。期日が土日祝なら前の営業日を期日とみなして、さらにその前の営業日", () => {
+  assert.strictEqual(C.reminderDate("2026-11-30"), "2026-11-27");   // 月曜 → 金曜
+  assert.strictEqual(C.reminderDate("2026-12-05"), "2026-12-03");   // 土曜 → 実質の期日 金曜 → 木曜
+  assert.strictEqual(C.reminderDate("2027-03-22"), "2027-03-18");   // 月曜が休日 → 金曜 → 木曜
+  assert.strictEqual(C.reminderDate("2026-05-06"), "2026-04-30");   // 連休の振替休日 → 5/1 → 4/30
+  assert.strictEqual(C.reminderDate("2026-11-24"), "2026-11-20");   // 祝日明けの火曜 → 前の金曜
+  assert.strictEqual(C.reminderDate(""), "");
+  assert.strictEqual(C.businessDue("2026-11-29", {}), "2026-11-27"); assert.strictEqual(C.businessDue("2026-11-29", { dueBusinessDay: false }), "2026-11-29"); assert.strictEqual(C.businessDue("2026-11-27", {}), "2026-11-27");
+});
+t("通知の一覧：未入金の請求書だけ、通知日が今日以降、日付順。id は書類 id から決まる整数", () => {
+  const docs = [
+    { id: "a1", kind: "請求書", no: "I-1", to: "見本商事", due: "2026-12-05", paid: false },
+    { id: "a2", kind: "請求書", no: "I-2", to: "サンプル工房", due: "2026-11-30", paid: false },
+    { id: "a3", kind: "請求書", no: "I-3", to: "済", due: "2026-12-10", paid: true },
+    { id: "a4", kind: "見積書", no: "Q-1", to: "見積", due: "2026-12-10" },
+    { id: "a5", kind: "請求書", no: "I-5", to: "過去", due: "2026-11-02", paid: false },
+  ];
+  const r = C.reminders(docs, "2026-11-23");
+  assert.deepStrictEqual(r.map(x => [x.docId, x.at]), [["a2", "2026-11-27"], ["a1", "2026-12-03"]]);
+  assert.ok(Number.isInteger(r[0].id) && r[0].id > 0 && r[0].id !== r[1].id);
+  assert.ok(r[1].body.includes("土日祝のため") && !r[0].body.includes("土日祝"));
+  assert.ok(r[0].title.includes("サンプル工房"));
+});
+t("取引先ごと：取引先でまとめ、未入金の合計（差引）と件数。新しい書類の取引先が先", () => {
+  const docs = [
+    { kind: "請求書", no: "I-1", to: "見本商事", date: "2026-11-01", paid: false, lines: [L("a", 1, 10000)] },
+    { kind: "請求書", no: "I-2", to: "見本商事", date: "2026-10-01", paid: true, lines: [L("b", 1, 20000)] },
+    { kind: "見積書", no: "Q-1", to: "サンプル工房", date: "2026-11-20", lines: [L("c", 1, 50000)] },
+    { kind: "請求書", no: "I-3", to: "", date: "2026-09-01", paid: false, wh: true, lines: [L("d", 1, 100000)] },
+  ];
+  const g = C.groupByClient(docs, { rounding: "floor" });
+  assert.deepStrictEqual(g.map(x => x.name), ["サンプル工房", "見本商事", "（取引先なし）"]);
+  const m = g[1]; assert.strictEqual(m.docs.length, 2); assert.strictEqual(m.unpaid, 11000); assert.strictEqual(m.unpaidCount, 1); assert.strictEqual(m.total, 33000);
+  assert.strictEqual(g[0].unpaidCount, 0); assert.strictEqual(g[2].unpaid, 110000 - 10210);
+});
+t("カレンダー用 ICS：終日の予定、前日のアラーム、カンマなどをエスケープ", () => {
+  const ics = C.icsEvent({ id: "x1", kind: "請求書", no: "I-2026-001", to: "見本商事, 総務", due: "2026-12-31", subject: "Web制作" }, { name: "サンプル工房" }, new Date(Date.UTC(2026, 10, 23, 0, 0, 0)));
+  assert.ok(ics.startsWith("BEGIN:VCALENDAR\r\n") && ics.includes("DTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101"));
+  assert.ok(ics.includes("SUMMARY:請求書 I-2026-001 見本商事\\, 総務 お支払期限") && ics.includes("TRIGGER:-P1D") && ics.includes("DTSTAMP:20261123T000000Z"));
+  assert.strictEqual(C.icsEvent({ kind: "領収書" }), "");
+});
+
 t("審査用コード：ネイティブの照合が一致したら Android だけ解除。iOS・web では一致しても無効、購入フラグとは別", () => {
   const s1 = settings();
   assert.strictEqual(C.applyReviewCode(s1, "android", true), true); assert.strictEqual(s1.reviewUnlocked, true);

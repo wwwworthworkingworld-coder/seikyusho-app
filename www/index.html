@@ -89,6 +89,7 @@
       <div class="card actions" id="docActions">
         <div class="convert" id="convertBox"></div>
         <button class="secondary" type="button" id="paidBtn" hidden></button>
+        <button class="secondary" type="button" id="calBtn" hidden>期日をカレンダーに登録</button>
         <button class="secondary" type="button" id="dupBtn">複製する</button>
         <button class="secondary danger" type="button" id="deleteBtn">この書類を削除</button>
       </div>
@@ -186,6 +187,13 @@
           <label class="switch"><span>番号に年を入れる <small>I-2026-001 の「2026」</small></span><input id="yearInNo" type="checkbox"></label>
         </div>
         <label class="switch"><span>題名に「御」を付ける <small>御見積書・御納品書・御請求書（領収書は対象外）</small></span><input id="goTitle" type="checkbox"></label>
+      </div>
+
+      <div class="card form">
+        <h2>期日の通知 <small>端末の通知。通信はしません</small></h2>
+        <label class="switch"><span>支払期限の前日に通知する <small>未入金の請求書だけ。前日が土日祝なら、その前の平日の朝 9 時</small></span><input id="remind" type="checkbox"></label>
+        <label class="switch"><span>期限が土日祝なら前の平日にする <small>新しい書類の支払期限・有効期限・納期の既定</small></span><input id="dueBusinessDay" type="checkbox"></label>
+        <p class="note tight" id="remindNote"></p>
       </div>
 
       <div class="card">
