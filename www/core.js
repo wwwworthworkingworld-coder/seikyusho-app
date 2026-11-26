@@ -198,27 +198,61 @@
     return current.concat(incoming.filter(d => !have.has(d.kind + "|" + d.no)));
   }
 
-  // 印影の文字割り：屋号・名前を 1〜4 行に割る（「株式会社」などの法人格は省かない。会社の印は法人格を含めるのが一般的）
-  // 3 文字以下 1 行、6 以下 2 行、9 以下 3 行、それ以上 4 行（16 文字まで）
-  function sealLines(name) {
+  // 印影の文字：法人格（株式会社など）・社名・「之印」を分けて扱う。印章店の見本では「株式会社」は 1 列（1 行）にまとめ、途中で切らない
+  const CORP = /^(株式会社|有限会社|合同会社|合資会社|合名会社|一般社団法人|一般財団法人|公益社団法人|公益財団法人|特定非営利活動法人|NPO法人|医療法人|社会福祉法人|学校法人|宗教法人)/;
+  const CORP_END = /(株式会社|有限会社|合同会社|合資会社|合名会社)$/;
+  function sealParts(name) {
     const s = String(name || "").replace(/\s+/g, "").slice(0, 16);
-    if (!s) return [];
-    const n = s.length <= 3 ? 1 : s.length <= 6 ? 2 : s.length <= 9 ? 3 : 4;
-    const per = Math.ceil(s.length / n);
-    return Array.from({ length: n }, (_, i) => s.slice(i * per, (i + 1) * per)).filter(Boolean);
+    if (!s) return null;
+    let pre = "", body = s, post = "";
+    const m = s.match(CORP); if (m && s.length > m[1].length) { pre = m[1]; body = s.slice(pre.length); }
+    const e = body.match(CORP_END); if (e && body.length > e[1].length) { post = e[1]; body = body.slice(0, -post.length); }
+    return { pre, body, post };
   }
-  // 角印の文字：縦書きで右の列から読む。「之印」を付けるときは末尾に足す
+  // 文字列を n 個に、前の方を多めに均等に割る
+  const splitEven = (str, n) => { const out = []; let i = 0; for (let k = 0; k < n; k++) { const len = Math.ceil((str.length - i) / (n - k)); out.push(str.slice(i, i + len)); i += len; } return out.filter(Boolean); };
+  // 本体を 1 行 max 文字までの行に均等に割る
+  const chunkBody = (body, max = 4) => body ? splitEven(body, Math.ceil(body.length / max)) : [];
+  // 丸印（横書き）の行割り：法人格は 1 行、社名は 4 文字までの行に均等、後ろの法人格も 1 行。4 行まで
+  function sealLines(name) {
+    const pt = sealParts(name); if (!pt) return [];
+    const { pre, body, post } = pt;
+    const room = Math.max(1, 4 - (pre ? 1 : 0) - (post ? 1 : 0));
+    const max = Math.max(4, Math.ceil(body.length / room));
+    return [pre, ...chunkBody(body, max), post].filter(Boolean);
+  }
+  // 角印の列割り（右の列から読む）：株式会社 ／ 社名（4 文字まで、長ければ列を増やす）／ 之印。
+  // 「之印」は最後の列が 2 文字以下ならそこに続け、そうでなければ自分の列にする（印章店の「株式会社○○之印」の定番配置）。列は 4 つまで
+  function sealColumns(name, noin = true) {
+    const pt = sealParts(name); if (!pt) return [];
+    const { pre, body, post } = pt;
+    const fixed = (pre ? 1 : 0) + (post ? 1 : 0);
+    const build = max => {
+      const cols = [pre, ...chunkBody(body, max), post].filter(Boolean);
+      if (noin) {
+        const last = cols[cols.length - 1];
+        if (cols.length >= 2 && last.length <= 2 && !CORP.test(last) && !CORP_END.test(last)) cols[cols.length - 1] = last + "之印";
+        else cols.push("之印");
+      }
+      return cols;
+    };
+    let cols = build(4);
+    if (cols.length > 4) cols = build(Math.max(5, Math.ceil(body.length / Math.max(1, 4 - fixed - (noin ? 1 : 0)))));
+    if (cols.length > 4) cols = splitEven(pre + body + post + (noin ? "之印" : ""), 4);
+    return cols;
+  }
+  // 角印の文字（1 本につなげたもの）
   const sealSquareText = (name, noin) => { const s = String(name || "").replace(/\s+/g, "").slice(0, 16); return s ? s + (noin ? "之印" : "") : ""; };
   const SEAL_FONTS = [["mincho", "明朝", '"Hiragino Mincho ProN","Hiragino Mincho Pro","Yu Mincho","YuMincho","MS Mincho",serif'], ["gothic", "ゴシック", '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif'], ["maru", "丸ゴシック", '"Hiragino Maru Gothic ProN","Hiragino Maru Gothic Pro","Yu Gothic","Meiryo",sans-serif']];
 
-  // 印影のプリセット（印章店の見本の傾向を参考に：角印＝社名＋「之印」の縦書き 2〜3 列、丸印＝外周に社名・中央に役職、書体は篆書・印相・古印・楷書が主流。
+  // 印影のプリセット（印章店 7 店の見本を調査 2026-11-27：角印は一重枠・縦書き右から・列の文字数を揃えて枡目を埋める、丸印は二重円＋回し文字＋中央に役職。：角印＝社名＋「之印」の縦書き 2〜3 列、丸印＝外周に社名・中央に役職、書体は篆書・印相・古印・楷書が主流。
   // 篆書・印相体は同梱できるライセンスのフォントが無いので、iOS 内蔵の明朝・ゴシック・丸ゴシックで枠・配置・かすれを変える）
   const SEAL_PRESETS = [
     ["kaku-classic", "角印・標準", { shape: "square", font: "mincho", stroke: 3.4, worn: false }],
-    ["kaku-bold", "角印・太枠", { shape: "square", font: "gothic", stroke: 4.6, worn: false }],
-    ["kaku-worn", "角印・かすれ", { shape: "square", font: "mincho", stroke: 3.2, worn: true }],
+    ["kaku-bold", "角印・太字", { shape: "square", font: "gothic", stroke: 4.6, worn: false, heavy: true }],
+    ["kaku-worn", "角印・朱肉", { shape: "square", font: "mincho", stroke: 3.2, worn: true }],
     ["maru-mawashi", "丸印・回し文字", { shape: "round", font: "mincho", stroke: 2.4, worn: false, mawashi: true }],
-    ["maru-lines", "丸印・楷書風", { shape: "round", font: "mincho", stroke: 2.2, worn: false }],
+    ["maru-lines", "丸印・横書き", { shape: "round", font: "mincho", stroke: 2.2, worn: false }],
     ["maru-modern", "丸印・細枠", { shape: "round", font: "maru", stroke: 1.4, worn: false, light: true }],
   ];
   // 丸印の中央の文字の既定：法人格で決める（印章店の慣行）
@@ -373,6 +407,6 @@
     return bad;
   }
 
-  const api = { KINDS, PREFIX, FREE_DOCS, TRASH_DAYS, SALES_KINDS, DEFAULT_REDUCED, DUE_LABEL, hasDue, isSubtotal, subtotals, moveLine, duplicateLine, purgeTrash, trashDaysLeft, matchDoc, salesCsv, COLORS, WH_LIMIT, roundBy, hasPrice, lineAmount, calc, docCalcOpt, shownAmount, nextNo, defaultDue, isOverdue, setPaid, isRegNo, normalizeRegNo, convert, canCreate, freeLeft, reviewUnlocked, applyReviewCode, isPro, backup, restore, mergeDocs, sealLines, sealSquareText, SEAL_FONTS, SEAL_PRESETS, sealPreset, sealCenterDefault, isReduced, groupByMonth, monthTotalLabel, clientSuggest, clientFromDoc, applyClient, recentClients, recentItems, shouldAskReview, backupWarning, meMissing, validate, fmtDate, yen, todayStr, HOLIDAY_TABLE_UNTIL, isHoliday, isBusinessDay, prevBusinessDay, businessDue, reminderDate, reminders, icsEvent, groupByClient, shiftDays, REMIND_OFFSETS, REMIND_HOURS };
+  const api = { KINDS, PREFIX, FREE_DOCS, TRASH_DAYS, SALES_KINDS, DEFAULT_REDUCED, DUE_LABEL, hasDue, isSubtotal, subtotals, moveLine, duplicateLine, purgeTrash, trashDaysLeft, matchDoc, salesCsv, COLORS, WH_LIMIT, roundBy, hasPrice, lineAmount, calc, docCalcOpt, shownAmount, nextNo, defaultDue, isOverdue, setPaid, isRegNo, normalizeRegNo, convert, canCreate, freeLeft, reviewUnlocked, applyReviewCode, isPro, backup, restore, mergeDocs, sealLines, sealColumns, sealParts, sealSquareText, SEAL_FONTS, SEAL_PRESETS, sealPreset, sealCenterDefault, isReduced, groupByMonth, monthTotalLabel, clientSuggest, clientFromDoc, applyClient, recentClients, recentItems, shouldAskReview, backupWarning, meMissing, validate, fmtDate, yen, todayStr, HOLIDAY_TABLE_UNTIL, isHoliday, isBusinessDay, prevBusinessDay, businessDue, reminderDate, reminders, icsEvent, groupByClient, shiftDays, REMIND_OFFSETS, REMIND_HOURS };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SeikyushoCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -10,16 +10,16 @@ ROOT = Path(__file__).parent.parent
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 NAME = "株式会社見本商事"
 CASES = [  # (型, 色, 書体, 見出し)
-    ("wordmark", "navy-gold", "sans", "1 ワードマーク（下線）ネイビー×ゴールド"),
-    ("badge-circle", "navy-white", "sans", "2 丸バッジ＋屋号 ネイビー×白"),
-    ("badge-square", "teal-white", "maru", "3 角丸スクエア 青緑／丸ゴシック"),
-    ("wordmark-frame", "green-cream", "mincho", "4 細枠ワードマーク 深緑／明朝"),
-    ("initial-stack", "charcoal-orange", "sans", "5 頭文字＋屋号 2 段 チャコール×オレンジ"),
-    ("inverse", "black-white", "sans", "6 反転色 黒×白"),
-    ("line-frame", "wine-beige", "mincho", "7 線の飾り枠 ワイン／明朝"),
-    ("hexagon", "navy-gold", "sans", "8 六角形バッジ ネイビー×ゴールド"),
-    ("wafu-rakkan", "sumi-shu", "mincho", "9 和風（落款つき）墨×朱／明朝"),
-    ("monogram", "green-cream", "sans", "10 モノグラム（正方形）深緑"),
+    ("wordmark", "navy-gold", "sans", "1 ワードマーク（細い下線＋小さな法人格）ネイビー×ゴールド"),
+    ("badge-circle", "navy-white", "sans", "2 リングのモノグラム（二重の細い輪）ネイビー×白"),
+    ("badge-square", "teal-white", "maru", "3 菱形のモノグラム 青緑／丸ゴシック"),
+    ("wordmark-frame", "green-cream", "mincho", "4 コーナーブラケット 深緑／明朝"),
+    ("initial-stack", "charcoal-orange", "sans", "5 頭文字（細字）＋縦の仕切り チャコール×オレンジ"),
+    ("inverse", "black-white", "sans", "6 反転色の帯 黒×白"),
+    ("line-frame", "wine-beige", "mincho", "7 両側の細線 ワイン／明朝"),
+    ("hexagon", "navy-gold", "sans", "8 六角形のモノグラム ネイビー×ゴールド"),
+    ("wafu-rakkan", "sumi-shu", "mincho", "9 和風（明朝＋落款）墨×朱"),
+    ("monogram", "green-cream", "sans", "10 頭文字だけ（正方形・二重リング）深緑"),
 ]
 
 html = f"""<!doctype html><html lang="ja"><head><meta charset="utf-8"><style>

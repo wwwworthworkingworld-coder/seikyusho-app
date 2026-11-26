@@ -72,54 +72,81 @@
 .sheet.mono .sums td:first-child{background:#fff}
 `;
 
-  // 印影を SVG で描く（プレビューと PDF で同じ見た目。枠・配置・かすれはプリセット、文字は屋号）
+  // 印影を SVG で描く（プレビューと PDF で同じ見た目）。
+  // 角印：印章店の定番どおり「株式会社／社名／之印」を右から列に置き、枡目を埋めるように文字を縦に伸ばす（短い列ほど伸びる）。
+  // 丸印：外周の回し文字＋内円＋中央の役職、または横書きで法人格を小さく上に。朱色は少し透かして紙になじませる
   let sealSeq = 0;
   function sealSvg(seal, size = "22mm") {
     if (!seal || seal.type !== "text") return "";
     const preset = C.sealPreset(seal.preset || (seal.shape === "square" ? "kaku-classic" : "maru-lines"))[2];
     const font = (C.SEAL_FONTS.find(f => f[0] === (seal.font || preset.font)) || C.SEAL_FONTS[0])[2];
-    const red = preset.light ? "#e0493a" : "#d1352b";
+    const red = preset.light ? "#e0493a" : "#cf3a2e";
     const id = "s" + (++sealSeq) + Math.random().toString(36).slice(2, 6);
     const text = String(seal.text || "").replace(/\s+/g, "").slice(0, 16);
     if (!text) return "";
     const E = esc;
-    const vcol = (chars, x, fs, attrs = "") => { const top = 50 - chars.length * fs / 2; return [...chars].map((ch, i) => `<text x="${x}" y="${(top + i * fs + fs / 2).toFixed(1)}" font-size="${fs}" font-weight="700" text-anchor="middle" dominant-baseline="central" style="font-family:${E(font)}" fill="${red}"${attrs}>${E(ch)}</text>`).join(""); };
+    const heavy = preset.heavy ? ` stroke="${red}" stroke-width="0.9" stroke-linejoin="round"` : "";
+    // 1 文字を枡目（cx,cy、幅 w、高さ h）に収める：横は枡いっぱい、縦は枡に合わせて伸ばす（伸びは 1.6 倍まで）
+    const glyph = (ch, cx, cy, w, h) => {
+      const fs = Math.min(w, h) * 0.98;
+      const sy = Math.min(1.6, h / fs), sx = Math.min(1.12, w / fs);
+      return `<text transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)}) scale(${sx.toFixed(3)} ${sy.toFixed(3)})" font-size="${fs.toFixed(1)}" font-weight="700" text-anchor="middle" dominant-baseline="central" style="font-family:${E(font)}" fill="${red}"${heavy}>${E(ch)}</text>`;
+    };
     let body = "";
     if (preset.shape === "square") {
-      const txt = seal.noin !== false ? text + "之印" : text;
-      const cols = Math.max(1, Math.ceil(txt.length / 5));
-      const per = Math.ceil(txt.length / cols);
-      const fs = Math.min(30, Math.floor(72 / per));            // 1 列あたりの高さ 72 に収める（枠から 1 文字分あける）
-      const gap = Math.min(30, 84 / cols);
-      body += `<rect x="6" y="6" width="88" height="88" rx="2" fill="none" stroke="${red}" stroke-width="${preset.stroke}"/>`;
-      for (let k = 0; k < cols; k++) {
-        const x = 50 + (cols - 1) * gap / 2 - k * gap;          // 右の列から
-        const col = txt.slice(k * per, (k + 1) * per);
-        body += vcol(col, x, fs);
-      }
+      const cols = C.sealColumns(text, seal.noin !== false);
+      const rows = Math.max(...cols.map(c => c.length));
+      const pad = preset.double ? 12 : 10;                       // 枠と文字の間
+      const inner = 100 - pad * 2, cw = inner / cols.length;
+      body += `<rect x="5" y="5" width="90" height="90" rx="1.5" fill="none" stroke="${red}" stroke-width="${preset.stroke}"/>`;
+      if (preset.double) body += `<rect x="9.5" y="9.5" width="81" height="81" rx="1" fill="none" stroke="${red}" stroke-width="1.1"/>`;
+      cols.forEach((col, k) => {
+        const cx = 100 - pad - cw * (k + 0.5);                  // 右の列から
+        const n = col.length, ch = inner / n;                    // 列ごとに枡目を縦に割る
+        const stretch = Math.min(ch, (inner / rows) * 1.6);      // 短い列は伸ばすが、伸びすぎない
+        const top = 50 - (stretch * n) / 2;
+        [...col].forEach((c2, i) => { body += glyph(c2, cx, top + stretch * (i + 0.5), cw * 0.92, stretch * 0.96); });
+      });
     } else if (preset.mawashi) {
-      // 外周に社名（上から時計回り）、中央に役職（縦書き 2 列）
+      // 外周に社名（上から時計回り）、内円、中央に役職（縦書き 1〜2 列）
       const center = String(seal.center || C.sealCenterDefault(seal.text)).slice(0, 8);
       const n = text.length;
-      const fs = Math.min(12.5, Math.floor(150 / Math.max(n, 6)));
+      const fs = Math.min(13, Math.floor(165 / Math.max(n, 7)));
       body += `<circle cx="50" cy="50" r="46" fill="none" stroke="${red}" stroke-width="${preset.stroke}"/>`;
-      body += `<defs><path id="${id}p" d="M50,50 m-33,0 a33,33 0 1,1 66,0 a33,33 0 1,1 -66,0"/></defs>`;
-      body += `<text font-size="${fs}" font-weight="700" fill="${red}" style="font-family:${E(font)};letter-spacing:${n > 8 ? 0 : 1}px"><textPath href="#${id}p" startOffset="25%" text-anchor="middle">${E(text)}</textPath></text>`;
-      const cc = Math.ceil(center.length / 2), c1 = center.slice(0, cc), c2 = center.slice(cc);
-      const cfs = Math.min(13, Math.floor(40 / Math.max(cc, 3)));
-      body += vcol(c1, c2 ? 50 + cfs * 0.55 : 50, cfs);
-      if (c2) body += vcol(c2, 50 - cfs * 0.55, cfs);
+      body += `<circle cx="50" cy="50" r="29" fill="none" stroke="${red}" stroke-width="1.3"/>`;
+      body += `<defs><path id="${id}p" d="M50,50 m-36.5,0 a36.5,36.5 0 1,1 73,0 a36.5,36.5 0 1,1 -73,0"/></defs>`;
+      body += `<text font-size="${fs}" font-weight="700" fill="${red}" style="font-family:${E(font)};letter-spacing:${n > 9 ? 0 : 1.2}px"><textPath href="#${id}p" startOffset="25%" text-anchor="middle">${E(text)}</textPath></text>`;
+      const two = center.length > 3, cc = two ? Math.ceil(center.length / 2) : center.length;
+      const c1 = center.slice(0, cc), c2 = center.slice(cc);
+      const ch = Math.min(14, 50 / Math.max(cc, 2));
+      const cols2 = c2 ? [c1, c2] : [c1];
+      cols2.forEach((col, k) => {
+        const cx = cols2.length === 2 ? (k === 0 ? 50 + ch * 0.58 : 50 - ch * 0.58) : 50;
+        const top = 50 - (ch * col.length) / 2;
+        [...col].forEach((c3, i) => { body += glyph(c3, cx, top + ch * (i + 0.5), ch * 1.05, ch); });
+      });
     } else {
+      // 横書き：法人格の行は小さく、社名の行は大きく。行の幅は円に収める
       const lines = C.sealLines(text);
-      const longest = Math.max(...lines.map(l => l.length));
-      const fs = Math.min(Math.floor(64 / longest), Math.floor(64 / lines.length), 30);
-      const lh = fs * 1.05, y0 = 50 - (lines.length - 1) * lh / 2 + fs * 0.36;
+      const corp = /^(株式会社|有限会社|合同会社|合資会社|合名会社|一般社団法人|一般財団法人|公益社団法人|公益財団法人|特定非営利活動法人|NPO法人|医療法人|社会福祉法人|学校法人|宗教法人)$/;
+      const r = 46 - preset.stroke / 2 - 4;
+      const big = Math.max(...lines.filter(l => !corp.test(l)).map(l => l.length), 1);
+      let fsBig = Math.min(27, 78 / big, 68 / lines.length);
+      const fsSmall = Math.min(fsBig * 0.62, 56 / 6);
+      const hs = lines.map(l => corp.test(l) ? fsSmall * 1.15 : fsBig * 1.12);
+      const total = hs.reduce((x, y) => x + y, 0);
       body += `<circle cx="50" cy="50" r="46" fill="none" stroke="${red}" stroke-width="${preset.stroke}"/>`;
-      lines.forEach((l, k) => { body += `<text x="50" y="${(y0 + k * lh).toFixed(1)}" font-size="${fs}" font-weight="700" text-anchor="middle" style="font-family:${E(font)}" fill="${red}">${E(l)}</text>`; });
+      let y = 50 - total / 2;
+      lines.forEach((l, k) => {
+        const fs = corp.test(l) ? fsSmall : fsBig, cy = y + hs[k] / 2; y += hs[k];
+        const half = Math.sqrt(Math.max(0, r * r - (cy - 50) * (cy - 50)));        // その高さで円に入る幅
+        const w = Math.min(fs * l.length * 1.02, half * 2 - 2), cw = w / l.length;
+        [...l].forEach((c2, i) => { body += glyph(c2, 50 - w / 2 + cw * (i + 0.5), cy, cw * 0.98, fs); });
+      });
     }
-    // かすれ：ノイズで印面を少し欠けさせる
-    const worn = preset.worn ? `<filter id="${id}w" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 2.1" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter>` : "";
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="${size}" height="${size}" class="seal-svg" aria-label="印影">${worn ? `<defs>${worn}</defs><g filter="url(#${id}w)" opacity=".92">${body}</g>` : `<g opacity=".92">${body}</g>`}</svg>`;
+    // 朱肉の表情：輪郭を少し乱し（にじみ）、細かく欠けさせる（かすれ）
+    const worn = preset.worn ? `<filter id="${id}w" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="11" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.6" xChannelSelector="R" yChannelSelector="G" result="d"/><feTurbulence type="fractalNoise" baseFrequency="0.5" numOctaves="3" seed="7" result="n2"/><feColorMatrix in="n2" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.6 2.4" result="m"/><feComposite in="d" in2="m" operator="in"/></filter>` : "";
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="${size}" height="${size}" class="seal-svg" aria-label="印影">${worn ? `<defs>${worn}</defs><g filter="url(#${id}w)" opacity=".9">${body}</g>` : `<g opacity=".9">${body}</g>`}</svg>`;
   }
   // 印影の大きさ：標準 22mm／大 30mm（seal.size === "large"）
   function sealHtml(seal) {
