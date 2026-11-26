@@ -10,6 +10,8 @@
   const P = native ? window.Capacitor.Plugins : {};
   const store = () => window.SeikyushoStoreMock || P.SeikyushoStore;
   const pdfPlugin = () => window.SeikyushoPdfMock || P.SeikyushoPdf;
+  // 手応え（振動）：選択＝軽く、完了＝成功、誤り＝エラー。設定でオフにできる。出なくても何もしない
+  const hap = kind => { try { if (!native || !P.Haptics || !data || data.settings.haptics === false) return; if (kind === "select") P.Haptics.selectionStart().then(() => P.Haptics.selectionChanged()).then(() => P.Haptics.selectionEnd()); else P.Haptics.notification({ type: kind === "error" ? "ERROR" : "SUCCESS" }); } catch (e) { /* なし */ } };
   const $ = id => document.getElementById(id);
   const yen = v => (v < 0 ? "−¥" : "¥") + C.yen(Math.abs(v));
   const today = () => C.todayStr();
@@ -19,7 +21,7 @@
 
   // ---- 保存（アプリ専用の領域。この端末の中だけ）
   const EMPTY = () => ({ docs: [], trash: [], clients: [], items: [], me: { name: "", person: "", addr: "", tel: "", fax: "", mail: "", reg: "", taxable: true, bank: "" },
-    settings: { rounding: "floor", rates: [10, 8], reduced: [8], defaultRate: 10, inclusiveDefault: false, remind: false, remindOffset: 0, remindHour: 9, remindBusiness: true, dueBusinessDay: true, lineDates: false, autoBackup: true, color: "navy", seal: { type: "none" }, logo: "", prefix: Object.assign({}, C.PREFIX), yearInNo: true, created: 0, lastBackup: "", launches: 0, reviewAsked: false, text: { greet: {}, feeNote: undefined, memoDefault: "" } } });
+    settings: { rounding: "floor", rates: [10, 8], reduced: [8], defaultRate: 10, inclusiveDefault: false, remind: false, haptics: true, remindOffset: 0, remindHour: 9, remindBusiness: true, dueBusinessDay: true, lineDates: false, autoBackup: true, color: "navy", seal: { type: "none" }, logo: "", prefix: Object.assign({}, C.PREFIX), yearInNo: true, created: 0, lastBackup: "", launches: 0, reviewAsked: false, text: { greet: {}, feeNote: undefined, memoDefault: "" } } });
   async function load() {
     try {
       const raw = native ? (await P.Preferences.get({ key: KEY })).value : localStorage.getItem(KEY);
@@ -39,7 +41,7 @@
     clearTimeout(saveTimer);
     const run = async () => {
       const value = JSON.stringify(data);
-      try { if (native) await P.Preferences.set({ key: KEY, value }); else localStorage.setItem(KEY, value); }
+      try { if (native) await P.Preferences.set({ key: KEY, value }); else localStorage.setItem(KEY, value); showSaved(); }
       catch (e) { toast("保存できませんでした"); }
     };
     if (now) { await run(); scheduleReminders(); autoBackup(); return; }
@@ -58,6 +60,10 @@
     }, 3000);
   }
 
+  function showSaved() {
+    const el = $("savedAt"); if (!el || $("tab-edit").hidden || !cur || cur.isNew) return;
+    const d = new Date(); el.textContent = `保存しました ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; el.hidden = false;
+  }
   let data = await load();
   let cur = null;              // 編集中の書類（data.docs の中のオブジェクト）
   let purchased = false;   // 有料機能が使えるか（購入済み、または Android の審査用解除）
@@ -80,7 +86,8 @@
   function showTab(name) {
     Object.keys(TITLES).forEach(k => { $("tab-" + k).hidden = k !== name; });
     document.querySelectorAll(".seg button").forEach(b => { if (b.dataset.tab === name) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
-    $("title").textContent = name === "edit" && cur ? (cur.kind + (cur.isNew ? "を作る" : "")) : TITLES[name];
+    $("title").textContent = name === "edit" && cur ? ((cur.title || cur.kind) + (cur.isNew ? "を作る" : "")) : TITLES[name];
+    $("savedAt").hidden = name !== "edit" || !cur || !!cur.isNew;
     $("totalbar").hidden = name !== "edit";
     $("fabbar").hidden = name !== "docs";
     $("scroll").scrollTop = 0;
@@ -97,7 +104,7 @@
       const b = document.createElement("button");
       b.type = "button"; b.className = "chip" + (cls ? " " + cls : ""); b.innerHTML = label;
       b.setAttribute("aria-pressed", String(selected === value));
-      b.onclick = () => onPick(value);
+      b.onclick = () => { hap("select"); onPick(value); };
       el.appendChild(b);
     });
     if (extra) el.appendChild(extra);
@@ -139,7 +146,7 @@
       g.docs.forEach(d => {
         const c = C.calc(d.lines, calcOpt(d));
         const li = document.createElement("li");
-        const status = d.kind !== "請求書" ? "" : d.paid ? '<small>入金済み</small>' : C.isOverdue(d, td) ? '<small class="overdue">期限超過</small>' : '<small class="unpaid">未入金</small>';
+        const status = d.kind !== "請求書" ? "" : d.paid ? `<small>入金済み${d.paidAt ? " " + d.paidAt.slice(5).replace("-", "/") : ""}</small>` : C.isOverdue(d, td) ? '<small class="overdue">期限超過</small>' : '<small class="unpaid">未入金</small>';
         li.innerHTML = `<span class="k" style="background:${KIND_COLOR[d.kind]}">${esc(d.kind)}</span>`
           + `<span class="t"><div>${esc(d.to || "（取引先なし）")}${d.subject ? "　" + esc(d.subject) : ""}</div><small>${esc(d.no)}　${esc((d.date || "").replace(/-/g, "/"))}</small></span>`
           + `<span class="a">${yen(C.shownAmount(d, c))}${status}</span>`;
@@ -161,6 +168,7 @@
   }
 
   // ---- 作る（編集）
+  const UNITS = ["式", "個", "件", "時間", "日", "月", "ページ", "本", "枚", "回"];
   function blankLine(rate) { return { item: "", qty: 1, unit: "", price: "", rate: rate === undefined ? data.settings.defaultRate : rate }; }
   function newDoc(kind) {
     const date = today();
@@ -221,13 +229,9 @@
     $("itemChips").hidden = !items.length && !iq;
     renderLines();
     // 引き継ぎ：他の種類すべてへ（見積書から請求書へ直接など）
-    const box = $("convertBox"); box.innerHTML = "";
-    C.KINDS.filter(k => k !== d.kind).forEach(k => {
-      const b = document.createElement("button"); b.type = "button"; b.className = "secondary"; b.textContent = `この内容で${k}を作る`;
-      b.onclick = () => convertTo(k); box.appendChild(b);
-    });
+    chips($("convertBox"), C.KINDS.filter(k => k !== d.kind).map(k => [k, k]), null, k => convertTo(k));
     $("calBtn").hidden = !(C.hasDue(d.kind) && d.due);
-    $("paidBtn").hidden = d.kind !== "請求書"; $("paidBtn").textContent = d.paid ? `未入金に戻す${d.paidAt ? `（入金日 ${d.paidAt.replace(/-/g, "/")}）` : ""}` : "入金済みにする";
+    $("paidBtn").hidden = d.kind !== "請求書"; $("paidBtn").textContent = d.paid ? "未入金に戻す" : "入金済みにする";
     $("docActions").hidden = !!d.isNew;
     renderTotal();
   }
@@ -279,6 +283,15 @@
         box.querySelectorAll(".line.subtotal").forEach((el, k) => { const idx = [...s2.keys()][k]; el.querySelector(".amt").textContent = yen(s2.get(idx) || 0); });
       };
       div.querySelectorAll(".l1 input,.l2 input,.l4 input").forEach(e => e.addEventListener("input", upd));
+      // 単位：欄を触ったら、よく使う単位をチップで出す（打たずに入る）
+      const unitEl = div.querySelector(".unit");
+      unitEl.addEventListener("focus", () => {
+        if (div.querySelector(".unit-chips")) return;
+        const row = document.createElement("div"); row.className = "chips unit-chips";
+        chips(row, UNITS.map(u2 => [u2, u2]), l.unit || null, u2 => { unitEl.value = u2; upd(); row.remove(); });
+        div.querySelector(".l2").insertAdjacentElement("afterend", row);
+      });
+      unitEl.addEventListener("blur", () => setTimeout(() => { const r = div.querySelector(".unit-chips"); if (r && !r.contains(document.activeElement)) r.remove(); }, 150));
       wireMenu(div, i, true);
       box.appendChild(div);
     });
@@ -372,7 +385,10 @@
     scale.style.transform = `scale(${s})`; scale.style.width = sheetW + "px";
     // 拡大した分だけ外枠を広げて、指でスクロールできるようにする
     wrap.style.width = Math.round(sheetW * s) + "px"; wrap.style.height = Math.round(h * s) + "px";
-    $("previewInfo").textContent = zoom > 1.05 ? `A4 ×${zoom.toFixed(1)}` : "A4";
+    const pages = Math.max(1, Math.ceil(h / (297 * pxPerMm) - 0.02));
+    $("previewInfo").textContent = (zoom > 1.05 ? `A4 ×${zoom.toFixed(1)}` : "A4") + (pages > 1 ? `・${pages} ページ` : "・1 ページ");
+    const pw = $("pageWarn"); pw.hidden = pages <= 1;
+    if (pages > 1) pw.textContent = `${pages} ページになります。1 ページに収めるなら、品目を減らすか備考を短く。`;
   }
   // 未購入でも色・印影・ロゴを選んで見られる（PDF には入らない。上に帯で案内）
   const lookChosen = () => data.settings.color !== "navy" || (data.settings.seal && data.settings.seal.type !== "none") || !!data.settings.logo;
@@ -405,8 +421,14 @@
     }, { passive: false });
     body.addEventListener("touchend", e => { if (e.touches.length < 2) d0 = 0; }, { passive: true });
   })();
+  // 足りない欄を赤くして、そこまで送る（アラートを出さない）
+  function flagMissing(bad) {
+    hap("error"); toast(bad[0]);
+    const el = !cur.to || !String(cur.to).trim() ? $("to") : $("lines").querySelector(".item");
+    if (el) { el.classList.add("err"); el.focus({ preventScroll: true }); el.scrollIntoView({ block: "center", behavior: "smooth" }); el.addEventListener("input", () => el.classList.remove("err"), { once: true }); }
+  }
   function openPreview() {
-    const bad = C.validate(cur, data.me); if (bad.length) { toast(bad[0]); return; }
+    const bad = C.validate(cur, data.me); if (bad.length) { flagMissing(bad); return; }
     ensureMe(() => { previewing = true; zoom = 1; $("previewModal").hidden = false; renderPreview(); });
   }
   $("previewBtn").onclick = openPreview;
@@ -414,7 +436,7 @@
   window.addEventListener("resize", () => { if (previewing) renderPreview(); });
 
   async function makePdf() {
-    const bad = C.validate(cur, data.me); if (bad.length) { toast(bad[0]); return; }
+    const bad = C.validate(cur, data.me); if (bad.length) { flagMissing(bad); return; }
     if (cur.isNew) { toast("取引先か品目を入れてください"); return; }
     ensureMe(makePdfNow);
   }
@@ -430,7 +452,7 @@
     $("pdfBtn").disabled = $("pdfBtn2").disabled = true;
     try {
       const r = await pdfPlugin().makePdf({ html, fileName: name });
-      try { await P.Share.share({ title: name, files: [r.uri || r.path], dialogTitle: name }); toast(`PDF を作りました（${r.pages} ページ）`); maybeAskReview(true); }
+      try { hap("success"); await P.Share.share({ title: name, files: [r.uri || r.path], dialogTitle: name }); toast(`PDF を作りました（${r.pages} ページ）`); maybeAskReview(true); }
       catch (e) { if (!/cancel/i.test(e.message || "")) throw e; }
     } catch (e) { toast(e.message || "PDF を作れませんでした"); }
     $("pdfBtn").disabled = $("pdfBtn2").disabled = false;
@@ -546,13 +568,14 @@
   $("lineDates").onchange = () => { data.settings.lineDates = $("lineDates").checked; save(); };
   $("autoBackup").onchange = () => { data.settings.autoBackup = $("autoBackup").checked; save(true); renderSettings(); };
   $("dueBusinessDay").onchange = () => { data.settings.dueBusinessDay = $("dueBusinessDay").checked; save(); };
+  $("haptics").onchange = () => { data.settings.haptics = $("haptics").checked; save(); if (data.settings.haptics) hap("success"); };
 
   // ---- 期日の通知（端末のローカル通知。未入金の請求書の支払期限の前日。前日や期日が土日祝なら、その前の平日の 9 時）
   const notif = () => P.LocalNotifications;
   let remindTimer;
   function renderRemind() {
     const s = data.settings;
-    $("remind").checked = !!s.remind; $("dueBusinessDay").checked = s.dueBusinessDay !== false;
+    $("remind").checked = !!s.remind; $("dueBusinessDay").checked = s.dueBusinessDay !== false; $("haptics").checked = s.haptics !== false;
     $("remindOpts").hidden = !s.remind;
     chips($("remindOffsetChips"), C.REMIND_OFFSETS.map(([v, label]) => [v, label]), Number(s.remindOffset) || 0, v => { s.remindOffset = v; save(); renderRemind(); });
     chips($("remindHourChips"), C.REMIND_HOURS.map(hh => [hh, `${hh}:00`]), C.REMIND_HOURS.includes(Number(s.remindHour)) ? Number(s.remindHour) : 9, v => { s.remindHour = v; save(); renderRemind(); });

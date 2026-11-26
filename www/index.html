@@ -8,7 +8,7 @@
 </head>
 <body>
 <div class="app">
-  <header class="bar"><h1 id="title">書類</h1><span class="bar-right" id="freeBadge" hidden></span></header>
+  <header class="bar"><div><h1 id="title">書類</h1><small class="saved" id="savedAt" hidden></small></div><span class="bar-right" id="freeBadge" hidden></span></header>
   <nav class="seg" aria-label="画面の切り替え">
     <button type="button" data-tab="docs" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6z"/><path d="M15 2v5h5M9 13h6M9 17h6"/></svg>書類</button>
     <button type="button" data-tab="edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>作る</button>
@@ -20,14 +20,14 @@
     <section id="tab-docs" class="tab">
       <p class="warn" id="backupWarn" hidden></p>
       <div class="card hero" id="emptyDocs" hidden>
-        <h2>はじめての書類を作りましょう</h2>
-        <ul class="bullets">
-          <li>見積書・納品書・請求書・領収書を、スマホだけで A4 の PDF に。</li>
-          <li>保存はこのスマホの中だけ。会員登録も通信もありません。</li>
-          <li>「バックアップを書き出す」でファイルに残せるので、機種変更でも消えません。</li>
-        </ul>
+        <h2>3 ステップで、最初の請求書を PDF に</h2>
+        <ol class="steps">
+          <li><b>1</b><span>あなたの屋号・振込先を入れる<small>作る画面の上の案内から。1 分</small></span></li>
+          <li><b>2</b><span>取引先と品目を入れる<small>2 回目からはタップで入ります</small></span></li>
+          <li><b>3</b><span>「PDF にする」<small>共有シートで LINE・メール・ファイルへ</small></span></li>
+        </ol>
         <button class="primary" type="button" id="firstCreate">請求書を作ってみる</button>
-        <p class="note">発行者（あなた）の屋号・住所・振込先は、作る画面の上の案内から入れられます。</p>
+        <p class="note">見積書・納品書・領収書・発注書・注文書も同じ手順。保存はこの端末の中だけで、会員登録も通信もありません。</p>
       </div>
       <div id="docsBody">
         <div class="chips filter" id="kindFilter"></div>
@@ -90,12 +90,14 @@
         <div><label for="memo">備考 <small>任意</small></label><textarea id="memo" rows="2" maxlength="300" placeholder="例：いつもありがとうございます。"></textarea></div>
       </div>
 
-      <div class="card actions" id="docActions">
-        <div class="convert" id="convertBox"></div>
-        <button class="secondary" type="button" id="paidBtn" hidden></button>
-        <button class="secondary" type="button" id="calBtn" hidden>期日をカレンダーに登録</button>
-        <button class="secondary" type="button" id="dupBtn">複製する</button>
-        <button class="secondary danger" type="button" id="deleteBtn">この書類を削除</button>
+      <div class="card form" id="docActions">
+        <div><label>この内容で作る <small>品目・取引先を引き継いで新しい書類に</small></label><div class="chips" id="convertBox"></div></div>
+        <div class="row3 acts">
+          <button class="secondary" type="button" id="paidBtn" hidden></button>
+          <button class="secondary" type="button" id="calBtn" hidden>カレンダーに登録</button>
+          <button class="secondary" type="button" id="dupBtn">複製する</button>
+        </div>
+        <button class="secondary plain danger" type="button" id="deleteBtn">この書類を削除</button>
       </div>
       <div class="spacer"></div>
     </section>
@@ -166,6 +168,19 @@
       </div>
 
       <div class="card form">
+        <h2>期日の通知 <small>端末の通知。通信はしません</small></h2>
+        <label class="switch"><span>支払期限を通知する <small>未入金の請求書だけ。入金済みにすると消えます</small></span><input id="remind" type="checkbox"></label>
+        <div id="remindOpts" hidden>
+          <div><label>いつ</label><div class="chips" id="remindOffsetChips"></div></div>
+          <div><label>時刻</label><div class="chips" id="remindHourChips"></div></div>
+          <label class="switch"><span>支払日が土日祝なら前倒しで通知 <small>前の平日を期日とみなし、通知日が土日祝ならさらに前の平日</small></span><input id="remindBusiness" type="checkbox"></label>
+        </div>
+        <label class="switch"><span>期限が土日祝なら前の平日にする <small>新しい書類の支払期限・有効期限・納期の既定</small></span><input id="dueBusinessDay" type="checkbox"></label>
+        <p class="note tight" id="remindNote"></p>
+        <label class="switch"><span>タップの手応え（振動） <small>チップの切替や PDF の完了で短く</small></span><input id="haptics" type="checkbox"></label>
+      </div>
+
+      <div class="card form">
         <h2>書類の文言</h2>
         <div id="textRows"></div>
         <div><label for="txt_fee">請求書の振込手数料の一文 <small>空にすると出ません</small></label><input id="txt_fee" type="text" maxlength="80"></div>
@@ -193,18 +208,6 @@
           <label class="switch"><span>番号に年を入れる <small>I-2026-001 の「2026」</small></span><input id="yearInNo" type="checkbox"></label>
         </div>
         <label class="switch"><span>題名に「御」を付ける <small>御見積書・御納品書・御請求書（領収書は対象外）</small></span><input id="goTitle" type="checkbox"></label>
-      </div>
-
-      <div class="card form">
-        <h2>期日の通知 <small>端末の通知。通信はしません</small></h2>
-        <label class="switch"><span>支払期限を通知する <small>未入金の請求書だけ。入金済みにすると消えます</small></span><input id="remind" type="checkbox"></label>
-        <div id="remindOpts" hidden>
-          <div><label>いつ</label><div class="chips" id="remindOffsetChips"></div></div>
-          <div><label>時刻</label><div class="chips" id="remindHourChips"></div></div>
-          <label class="switch"><span>支払日が土日祝なら前倒しで通知 <small>前の平日を期日とみなし、通知日が土日祝ならさらに前の平日</small></span><input id="remindBusiness" type="checkbox"></label>
-        </div>
-        <label class="switch"><span>期限が土日祝なら前の平日にする <small>新しい書類の支払期限・有効期限・納期の既定</small></span><input id="dueBusinessDay" type="checkbox"></label>
-        <p class="note tight" id="remindNote"></p>
       </div>
 
       <div class="card">
@@ -261,6 +264,7 @@
 <!-- プレビュー（A4 を縮小） -->
 <div class="sheet-modal" id="previewModal" hidden>
   <div class="sm-bar"><button type="button" class="sm-close" id="previewClose">閉じる</button><span>プレビュー</span><span class="sm-pages" id="previewInfo"></span></div>
+  <p class="warn band lock-band" id="pageWarn" hidden></p>
   <button class="warn band lock-band" type="button" id="previewLock" hidden>色・印影・ロゴを PDF に入れるには購入（¥2,500・1 回） <b>→ 詳しく</b></button>
   <div class="sm-body" id="previewBody"><div class="sm-wrap" id="previewWrap"><div class="sm-scale" id="previewScale"></div></div></div>
   <div class="sm-foot">
