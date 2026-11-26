@@ -92,6 +92,7 @@ input[type=search]{margin-bottom:12px;background:var(--paper)}
 .line{background:var(--canvas);border:1px solid var(--rule);border-radius:6px;padding:10px;margin-top:10px;display:grid;gap:8px}
 .line .l1{display:grid;grid-template-columns:1fr 40px;gap:8px}
 .line .l2{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px;align-items:center}
+.line .l4 input{min-height:40px;padding:6px 10px;font-size:14px}
 .line .l2 input{text-align:right;font-variant-numeric:tabular-nums}
 .line .l3{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .line .l3 .chips{gap:6px}

@@ -459,16 +459,25 @@ t("祝日：内閣府の表（2026〜2027）。振替休日・国民の休日も
   assert.ok(!C.isHoliday("2028-01-11") && !C.isHoliday("2029-05-01"));
   assert.ok(C.isBusinessDay("2026-11-24") && !C.isBusinessDay("2026-11-22") && !C.isBusinessDay("2026-11-23"));
 });
-t("期日の通知日：期日の前の営業日。期日が土日祝なら前の営業日を期日とみなして、さらにその前の営業日", () => {
-  assert.strictEqual(C.reminderDate("2026-11-30"), "2026-11-27");   // 月曜 → 金曜
-  assert.strictEqual(C.reminderDate("2026-12-05"), "2026-12-03");   // 土曜 → 実質の期日 金曜 → 木曜
-  assert.strictEqual(C.reminderDate("2027-03-22"), "2027-03-18");   // 月曜が休日 → 金曜 → 木曜
-  assert.strictEqual(C.reminderDate("2026-05-06"), "2026-04-30");   // 連休の振替休日 → 5/1 → 4/30
-  assert.strictEqual(C.reminderDate("2026-11-24"), "2026-11-20");   // 祝日明けの火曜 → 前の金曜
+t("期日の通知日：当日が既定。前日・3 日前も選べる。土日祝の前倒しはオン・オフ", () => {
+  // 既定（当日・前倒しあり）：平日はその日、土日祝は前の営業日
+  assert.strictEqual(C.reminderDate("2026-11-30"), "2026-11-30");
+  assert.strictEqual(C.reminderDate("2026-12-05"), "2026-12-04");   // 土曜 → 金曜
+  assert.strictEqual(C.reminderDate("2027-03-22"), "2027-03-19");   // 月曜が休日 → 金曜
+  // 前日
+  assert.strictEqual(C.reminderDate("2026-11-30", { offset: 1 }), "2026-11-27");   // 月曜 → 金曜（日曜を飛ばす）
+  assert.strictEqual(C.reminderDate("2026-12-05", { offset: 1 }), "2026-12-03");   // 土曜 → 実質の期日 金曜 → 木曜
+  assert.strictEqual(C.reminderDate("2026-05-06", { offset: 1 }), "2026-04-30");   // 連休の振替休日 → 5/1 → 4/30
+  // 3 日前
+  assert.strictEqual(C.reminderDate("2026-12-10", { offset: 3 }), "2026-12-07");   // 木曜 → 月曜
+  assert.strictEqual(C.reminderDate("2026-12-07", { offset: 3 }), "2026-12-04");   // 月曜 → 3 日前は金曜
+  // 前倒しオフ：土日祝でもそのまま
+  assert.strictEqual(C.reminderDate("2026-12-05", { business: false }), "2026-12-05");
+  assert.strictEqual(C.reminderDate("2026-11-30", { offset: 1, business: false }), "2026-11-29");   // 日曜に鳴る
   assert.strictEqual(C.reminderDate(""), "");
   assert.strictEqual(C.businessDue("2026-11-29", {}), "2026-11-27"); assert.strictEqual(C.businessDue("2026-11-29", { dueBusinessDay: false }), "2026-11-29"); assert.strictEqual(C.businessDue("2026-11-27", {}), "2026-11-27");
 });
-t("通知の一覧：未入金の請求書だけ、通知日が今日以降、日付順。id は書類 id から決まる整数", () => {
+t("通知の一覧：未入金の請求書だけ、通知日が今日以降、日付順。時刻は 8/9/12/18 から。id は書類 id から決まる整数", () => {
   const docs = [
     { id: "a1", kind: "請求書", no: "I-1", to: "見本商事", due: "2026-12-05", paid: false },
     { id: "a2", kind: "請求書", no: "I-2", to: "サンプル工房", due: "2026-11-30", paid: false },
@@ -476,11 +485,14 @@ t("通知の一覧：未入金の請求書だけ、通知日が今日以降、�
     { id: "a4", kind: "見積書", no: "Q-1", to: "見積", due: "2026-12-10" },
     { id: "a5", kind: "請求書", no: "I-5", to: "過去", due: "2026-11-02", paid: false },
   ];
-  const r = C.reminders(docs, "2026-11-23");
-  assert.deepStrictEqual(r.map(x => [x.docId, x.at]), [["a2", "2026-11-27"], ["a1", "2026-12-03"]]);
+  const r = C.reminders(docs, "2026-11-23", { offset: 1, hour: 18 });
+  assert.deepStrictEqual(r.map(x => [x.docId, x.at, x.hour]), [["a2", "2026-11-27", 18], ["a1", "2026-12-03", 18]]);
   assert.ok(Number.isInteger(r[0].id) && r[0].id > 0 && r[0].id !== r[1].id);
   assert.ok(r[1].body.includes("土日祝のため") && !r[0].body.includes("土日祝"));
-  assert.ok(r[0].title.includes("サンプル工房"));
+  const r0 = C.reminders(docs, "2026-11-23");   // 既定：当日 9 時
+  assert.deepStrictEqual(r0.map(x => [x.at, x.hour]), [["2026-11-30", 9], ["2026-12-04", 9]]);
+  assert.strictEqual(C.reminders(docs, "2026-11-23", { hour: 7 })[0].hour, 9);   // 選択肢に無い時刻は 9 時
+  assert.ok(!C.reminders(docs, "2026-11-23", { business: false })[1].body.includes("土日祝"));
 });
 t("取引先ごと：取引先でまとめ、未入金の合計（差引）と件数。新しい書類の取引先が先", () => {
   const docs = [
@@ -499,6 +511,27 @@ t("カレンダー用 ICS：終日の予定、前日のアラーム、カンマ�
   assert.ok(ics.startsWith("BEGIN:VCALENDAR\r\n") && ics.includes("DTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101"));
   assert.ok(ics.includes("SUMMARY:請求書 I-2026-001 見本商事\\, 総務 お支払期限") && ics.includes("TRIGGER:-P1D") && ics.includes("DTSTAMP:20261123T000000Z"));
   assert.strictEqual(C.icsEvent({ kind: "領収書" }), "");
+});
+
+// ---- レビューの不満から（2026-11-26）：題名の自由入力・明細の日付列・印影の大きさ
+t("題名を変えられる（支払明細書など）。空なら種類の題名", () => {
+  const h = P.paperHtml({ kind: "請求書", title: "支払明細書", lines: [L("a", 1, 1000)] }, {});
+  assert.ok(h.includes("<h1>支 払 明 細 書</h1>") && !h.includes("請 求 書"));
+  assert.ok(P.paperHtml({ kind: "請求書", title: "", lines: [] }, {}).includes("<h1>請 求 書</h1>"));
+});
+t("明細の日付列：1 行でも日付があれば「日付」列が出て、小計行・空行も列が揃う。無ければ出ない", () => {
+  const lines = [Object.assign(L("作業 A", 1, 10000), { date: "2026-12-01" }), L("作業 B", 1, 5000), { type: "subtotal", item: "小計" }];
+  const h = P.paperHtml({ kind: "請求書", lines }, {});
+  assert.ok(h.includes("<th>日付</th>") && h.includes('<col class="col-date">') && h.includes('<td class="c">12/1</td>'));
+  const body = h.match(/<tbody>(.*?)<\/tbody>/)[1];
+  body.match(/<tr[^>]*>.*?<\/tr>/g).forEach(r => assert.strictEqual((r.match(/<td/g) || []).length, 7, r));
+  const h2 = P.paperHtml({ kind: "請求書", lines: [L("a", 1, 1)] }, {});
+  assert.ok(!h2.includes("<th>日付</th>") && (h2.match(/<tbody>(.*?)<\/tbody>/)[1].match(/<tr[^>]*>.*?<\/tr>/g)[0].match(/<td/g) || []).length === 6);
+});
+t("印影の大きさ：large で 30mm のクラス、既定は 22mm", () => {
+  const seal = { type: "text", text: "見本", preset: "kaku-classic" };
+  assert.ok(P.paperHtml({ kind: "請求書", lines: [] }, {}, { seal: Object.assign({ size: "large" }, seal) }).includes('<div class="seal large">'));
+  assert.ok(P.paperHtml({ kind: "請求書", lines: [] }, {}, { seal }).includes('<div class="seal">'));
 });
 
 t("審査用コード：ネイティブの照合が一致したら Android だけ解除。iOS・web では一致しても無効、購入フラグとは別", () => {

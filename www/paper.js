@@ -37,8 +37,10 @@
 .sheet .me b{font-size:11.5pt}
 .sheet .logo{max-width:40mm;max-height:14mm;display:block;margin-bottom:2mm}
 .sheet .seal{position:absolute;right:0;top:9mm;width:22mm;height:22mm}
-.sheet .seal img{width:22mm;height:22mm;object-fit:contain;mix-blend-mode:multiply}
-.sheet .seal svg{width:22mm;height:22mm;display:block}
+.sheet .seal.large{width:30mm;height:30mm;top:6mm}
+.sheet .seal img{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply}
+.sheet .seal svg{width:100%;height:100%;display:block}
+.sheet .col-date{width:17mm}
 .sheet .amount{margin:6mm 0 4mm;font-size:11pt;font-weight:700;display:flex;align-items:flex-end;gap:4mm}
 .sheet .amount b{font-size:20pt;border-bottom:1.5pt solid #333;min-width:70mm;padding:0 2mm 0.5mm;text-align:right;font-variant-numeric:tabular-nums}
 .sheet .amount small{font-weight:400;font-size:9pt}
@@ -119,12 +121,17 @@
     const worn = preset.worn ? `<filter id="${id}w" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 2.1" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter>` : "";
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="${size}" height="${size}" class="seal-svg" aria-label="印影">${worn ? `<defs>${worn}</defs><g filter="url(#${id}w)" opacity=".92">${body}</g>` : `<g opacity=".92">${body}</g>`}</svg>`;
   }
+  // 印影の大きさ：標準 22mm／大 30mm（seal.size === "large"）
   function sealHtml(seal) {
     if (!seal || seal.type === "none") return "";
-    if (seal.type === "image" && seal.data) return `<div class="seal"><img src="${esc(seal.data)}" alt=""></div>`;
-    if (seal.type === "text") { const svg = sealSvg(seal); return svg ? `<div class="seal">${svg}</div>` : ""; }
+    const cls = seal.size === "large" ? "seal large" : "seal";
+    if (seal.type === "image" && seal.data) return `<div class="${cls}"><img src="${esc(seal.data)}" alt=""></div>`;
+    if (seal.type === "text") { const svg = sealSvg(seal, "100%"); return svg ? `<div class="${cls}">${svg}</div>` : ""; }
     return "";
   }
+  // 明細の日付列：1 行でも日付が入っていれば列を出す（工事・日報型の請求）
+  const hasDates = lines => (lines || []).some(l => l && !C.isSubtotal(l) && l.date);
+  const shortDate = s => s ? `${+s.slice(5, 7)}/${+s.slice(8, 10)}` : "";
 
   // 金額の表記（負は「−」）
   const money = v => (v < 0 ? "−" : "") + C.yen(Math.abs(v));
@@ -148,18 +155,20 @@
     const minRows = 8;
     // 行：品目は番号つき、小計行は太字で直前の小計からの合計、値引き（負の金額）は赤。単価が空の行は見出し行（数量・単価・金額を空欄）
     const subs = new Map(C.subtotals(doc.lines).map(s => [s.index, s.amount]));
+    const dated = hasDates(doc.lines);
+    const dcol = dated ? "<td></td>" : "";
     let n = 0, printed = 0;
     const rows = (doc.lines || []).map((l, i) => {
-      if (C.isSubtotal(l)) { printed++; return `<tr class="sub"><td></td><td>${esc(l.item || "小計")}</td><td></td><td></td><td></td><td class="n">${money(subs.get(i) || 0)}</td></tr>`; }
+      if (C.isSubtotal(l)) { printed++; return `<tr class="sub"><td></td>${dcol}<td>${esc(l.item || "小計")}</td><td></td><td></td><td></td><td class="n">${money(subs.get(i) || 0)}</td></tr>`; }
       if (!l || !String(l.item || "").trim()) return "";
       const amt = C.lineAmount(l); n++; printed++;
       const priced = C.hasPrice(l);
       const mark = taxable && C.isReduced(l.rate, reduced) && l.rate !== null && l.rate !== undefined && l.rate !== "" ? "※" : "";
       const cls = amt < 0 ? ' class="neg"' : !priced && (l.qty === "" || l.qty === undefined) ? ' class="head"' : "";
-      return `<tr${cls}><td class="c">${mark}${n}</td><td>${esc(l.item)}</td>` +
+      return `<tr${cls}><td class="c">${mark}${n}</td>${dated ? `<td class="c">${esc(shortDate(l.date))}</td>` : ""}<td>${esc(l.item)}</td>` +
         `<td class="n">${l.qty !== "" && l.qty !== undefined && l.qty !== null ? esc(Number(l.qty).toLocaleString("ja-JP")) : ""}</td><td class="c">${esc(l.unit || "")}</td>` +
         `<td class="n">${priced ? money(l.discount ? -Math.abs(Number(l.price) || 0) : Number(l.price) || 0) : ""}</td><td class="n">${priced ? money(amt) : ""}</td></tr>`;
-    }).join("") + Array.from({ length: Math.max(0, minRows - printed) }, () => `<tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td></tr>`).join("");
+    }).join("") + Array.from({ length: Math.max(0, minRows - printed) }, () => `<tr class="blank"><td></td>${dcol}<td></td><td></td><td></td><td></td><td></td></tr>`).join("");
     const sums = [["小計（税抜）", c.base]];
     if (taxable) c.byRate.forEach(g => sums.push([`消費税（${g.rate}%）`, g.tax]));
     sums.push(["合計", c.total, !doc.wh]);
@@ -181,7 +190,7 @@
     const toPerson = (doc.toDept || doc.toPerson) ? `<div class="to-person">${esc(doc.toDept || "")}${doc.toDept && doc.toPerson ? "　" : ""}${doc.toPerson ? `${esc(doc.toPerson)} 様` : ""}</div>` : "";
     const telLine = me.tel || me.fax ? `<div>${me.tel ? `TEL ${esc(me.tel)}` : ""}${me.tel && me.fax ? "　" : ""}${me.fax ? `FAX ${esc(me.fax)}` : ""}</div>` : "";
     return `<div class="sheet ${opt.color === "mono" ? "mono" : ""}" style="--c:${color}">
-<h1>${(opt.go && GO[kind]) || TITLE[kind] || esc(kind)}</h1>
+<h1>${doc.title ? esc(String(doc.title).trim().split("").join(" ")) : (opt.go && GO[kind]) || TITLE[kind] || esc(kind)}</h1>
 <div class="top">
   <div class="left">
     ${kind === "発注書" || kind === "注文書" ? '<div class="role">受注者</div>' : ""}${toAddr}<div class="to">${esc(doc.to || "（取引先名）")}<small>${esc(doc.honor || "御中")}</small></div>${toPerson}
@@ -196,8 +205,8 @@
 </div>
 <div class="amount">${LABEL[kind] || "金額"}<b>¥${money(shown)}-</b>${taxable ? "<small>（税込）</small>" : ""}</div>
 <table>
-<colgroup><col class="col-no"><col class="col-item"><col class="col-qty"><col class="col-unit"><col class="col-price"><col class="col-amt"></colgroup>
-<thead><tr><th>No.</th><th>品目</th><th>数量</th><th>単位</th><th>${inclusive ? "単価（税込）" : "単価"}</th><th>${inclusive ? "金額（税込）" : "金額"}</th></tr></thead>
+<colgroup><col class="col-no">${dated ? '<col class="col-date">' : ""}<col class="col-item"><col class="col-qty"><col class="col-unit"><col class="col-price"><col class="col-amt"></colgroup>
+<thead><tr><th>No.</th>${dated ? "<th>日付</th>" : ""}<th>品目</th><th>数量</th><th>単位</th><th>${inclusive ? "単価（税込）" : "単価"}</th><th>${inclusive ? "金額（税込）" : "金額"}</th></tr></thead>
 <tbody>${rows}</tbody>
 </table>
 <div class="bottom">

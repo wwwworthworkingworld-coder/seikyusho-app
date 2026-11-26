@@ -65,6 +65,10 @@
         </div>
         <div><label for="no">番号 <small>自動で付きます。変えてもかまいません</small></label><input id="no" type="text" maxlength="20"></div>
         <div><label for="subject" id="subjectLabel">件名 <small>任意</small></label><input id="subject" type="text" maxlength="60" placeholder="例：Webサイト制作"></div>
+        <details class="more" id="titleMore">
+          <summary>題名を変える <small>任意。例：支払明細書・物品受領書・御見積書（控）</small></summary>
+          <div class="form tight"><input id="docTitle" type="text" maxlength="12" placeholder="例：支払明細書"></div>
+        </details>
       </div>
 
       <div class="card form">
@@ -130,6 +134,7 @@
         <div>
           <label>印影 <small>発行者欄の右に重なります</small></label>
           <div class="chips" id="sealChips"></div>
+          <div class="chips" id="sealSizeChips" hidden></div>
           <div id="sealOpts" class="seal-opts" hidden>
             <input id="sealText" type="text" maxlength="16" placeholder="印影の文字（屋号・会社名）">
             <div class="seal-tiles" id="sealTiles"></div>
@@ -174,6 +179,7 @@
           <div class="chips" id="roundChips"></div>
         </div>
         <label class="switch"><span>新しい書類は内税（単価が税込）で始める <small>書類ごとに切り替えられます</small></span><input id="inclusiveDefault" type="checkbox"></label>
+        <label class="switch"><span>品目に日付の欄を出す <small>工事・日報型の請求。入れた行があれば書類に「日付」の列が付きます</small></span><input id="lineDates" type="checkbox"></label>
         <div>
           <label>税率の選択肢 <small>品目ごとに選べる税率。タップで既定に</small></label>
           <div class="chips" id="rateChips"></div>
@@ -191,7 +197,12 @@
 
       <div class="card form">
         <h2>期日の通知 <small>端末の通知。通信はしません</small></h2>
-        <label class="switch"><span>支払期限の前日に通知する <small>未入金の請求書だけ。前日が土日祝なら、その前の平日の朝 9 時</small></span><input id="remind" type="checkbox"></label>
+        <label class="switch"><span>支払期限を通知する <small>未入金の請求書だけ。入金済みにすると消えます</small></span><input id="remind" type="checkbox"></label>
+        <div id="remindOpts" hidden>
+          <div><label>いつ</label><div class="chips" id="remindOffsetChips"></div></div>
+          <div><label>時刻</label><div class="chips" id="remindHourChips"></div></div>
+          <label class="switch"><span>支払日が土日祝なら前倒しで通知 <small>前の平日を期日とみなし、通知日が土日祝ならさらに前の平日</small></span><input id="remindBusiness" type="checkbox"></label>
+        </div>
         <label class="switch"><span>期限が土日祝なら前の平日にする <small>新しい書類の支払期限・有効期限・納期の既定</small></span><input id="dueBusinessDay" type="checkbox"></label>
         <p class="note tight" id="remindNote"></p>
       </div>
@@ -212,6 +223,8 @@
         <h2>バックアップ</h2>
         <p class="note">書類・取引先・自分の情報・印影を 1 つのファイルに書き出します。「ファイル」アプリやクラウドドライブ、メールに保存しておけば、機種変更やアプリの削除でも消えません。どこにも自動では送られません。</p>
         <p class="note tight" id="lastBackup"></p>
+        <label class="switch"><span>自動バックアップ <small>保存のたびに「ファイル」アプリのこのアプリのフォルダーへ 1 つのファイルを上書き。機種変更ではこのファイルを新しい端末に移して「読み込む」</small></span><input id="autoBackup" type="checkbox"></label>
+        <p class="note tight" id="autoBackupNote"></p>
         <button class="secondary" type="button" id="backupBtn">バックアップを書き出す</button>
         <label class="secondary file">バックアップを読み込む<input id="restoreFile" type="file" accept=".json,application/json" hidden></label>
       </div>

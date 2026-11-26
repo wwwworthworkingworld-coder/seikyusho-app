@@ -315,17 +315,24 @@
   function prevBusinessDay(s, inclusive = false) { let d = inclusive ? s : shiftDays(s, -1); let guard = 0; while (!isBusinessDay(d) && guard++ < 14) d = shiftDays(d, -1); return d; }
   // 期日が土日祝なら、その前の営業日（設定「期限が土日祝なら前の平日に」）
   const businessDue = (due, settings) => (!due || (settings && settings.dueBusinessDay === false)) ? due : prevBusinessDay(due, true);
-  // 通知する日：期日（土日祝なら前の営業日）の前の営業日。例：期日 月曜 → 前の金曜。期日 土曜 → 実質の期日は金曜、通知は木曜
-  function reminderDate(due) {
+  // 通知する日。opt.offset：0＝当日（既定）／1＝前日／3＝3 日前。opt.business（既定 true）：期日が土日祝なら前の営業日を期日とみなし、通知日が土日祝ならさらに前の営業日
+  // 例（前日・前倒しあり）：期日 月曜 → 金曜。期日 土曜 → 実質の期日は金曜、通知は木曜。（当日・前倒しあり）：期日 土曜 → 金曜
+  const REMIND_OFFSETS = [[0, "当日"], [1, "前日"], [3, "3 日前"]];
+  const REMIND_HOURS = [8, 9, 12, 18];
+  function reminderDate(due, opt = {}) {
     if (!due) return "";
-    const effective = prevBusinessDay(due, true);
-    return prevBusinessDay(effective, false);
+    const business = opt.business !== false, offset = Number(opt.offset) || 0;
+    const effective = business ? prevBusinessDay(due, true) : due;
+    const day = shiftDays(effective, -offset);
+    return business ? prevBusinessDay(day, true) : day;
   }
   // 通知の一覧：未入金の請求書で、通知日が today 以降のもの。id は書類 id から作る数（ネイティブの通知 id は整数）
   const numericId = s => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return (h % 2000000000) + 1; };
-  function reminders(docs, today = todayStr(), hour = 9) {
-    return (docs || []).filter(d => d.kind === "請求書" && !d.paid && d.due).map(d => ({ docId: d.id, id: numericId(d.id), at: reminderDate(d.due), due: d.due,
-      title: `${d.to || "取引先"} の請求 ${d.no || ""}`.trim(), body: `お支払期限 ${fmtDate(d.due)}${isBusinessDay(d.due) ? "" : "（土日祝のため前の営業日までに）"}。未入金です。`, hour }))
+  function reminders(docs, today = todayStr(), opt = {}) {
+    const hour = REMIND_HOURS.includes(Number(opt.hour)) ? Number(opt.hour) : 9;
+    const business = opt.business !== false;
+    return (docs || []).filter(d => d.kind === "請求書" && !d.paid && d.due).map(d => ({ docId: d.id, id: numericId(d.id), at: reminderDate(d.due, opt), due: d.due,
+      title: `${d.to || "取引先"} の請求 ${d.no || ""}`.trim(), body: `お支払期限 ${fmtDate(d.due)}${business && !isBusinessDay(d.due) ? "（土日祝のため前の営業日までに）" : ""}。未入金です。`, hour }))
       .filter(r => r.at >= today).sort((a, b) => a.at.localeCompare(b.at));
   }
   // カレンダー用 ICS（終日の予定。端末のカレンダーが読み込む。期日の前日 9 時に予備の通知）
@@ -366,6 +373,6 @@
     return bad;
   }
 
-  const api = { KINDS, PREFIX, FREE_DOCS, TRASH_DAYS, SALES_KINDS, DEFAULT_REDUCED, DUE_LABEL, hasDue, isSubtotal, subtotals, moveLine, duplicateLine, purgeTrash, trashDaysLeft, matchDoc, salesCsv, COLORS, WH_LIMIT, roundBy, hasPrice, lineAmount, calc, docCalcOpt, shownAmount, nextNo, defaultDue, isOverdue, setPaid, isRegNo, normalizeRegNo, convert, canCreate, freeLeft, reviewUnlocked, applyReviewCode, isPro, backup, restore, mergeDocs, sealLines, sealSquareText, SEAL_FONTS, SEAL_PRESETS, sealPreset, sealCenterDefault, isReduced, groupByMonth, monthTotalLabel, clientSuggest, clientFromDoc, applyClient, recentClients, recentItems, shouldAskReview, backupWarning, meMissing, validate, fmtDate, yen, todayStr, HOLIDAY_TABLE_UNTIL, isHoliday, isBusinessDay, prevBusinessDay, businessDue, reminderDate, reminders, icsEvent, groupByClient, shiftDays };
+  const api = { KINDS, PREFIX, FREE_DOCS, TRASH_DAYS, SALES_KINDS, DEFAULT_REDUCED, DUE_LABEL, hasDue, isSubtotal, subtotals, moveLine, duplicateLine, purgeTrash, trashDaysLeft, matchDoc, salesCsv, COLORS, WH_LIMIT, roundBy, hasPrice, lineAmount, calc, docCalcOpt, shownAmount, nextNo, defaultDue, isOverdue, setPaid, isRegNo, normalizeRegNo, convert, canCreate, freeLeft, reviewUnlocked, applyReviewCode, isPro, backup, restore, mergeDocs, sealLines, sealSquareText, SEAL_FONTS, SEAL_PRESETS, sealPreset, sealCenterDefault, isReduced, groupByMonth, monthTotalLabel, clientSuggest, clientFromDoc, applyClient, recentClients, recentItems, shouldAskReview, backupWarning, meMissing, validate, fmtDate, yen, todayStr, HOLIDAY_TABLE_UNTIL, isHoliday, isBusinessDay, prevBusinessDay, businessDue, reminderDate, reminders, icsEvent, groupByClient, shiftDays, REMIND_OFFSETS, REMIND_HOURS };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SeikyushoCore = api;
 })(typeof window !== "undefined" ? window : globalThis);
