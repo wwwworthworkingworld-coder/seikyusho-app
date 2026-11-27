@@ -474,6 +474,7 @@
       if (t === "none") { s.seal = { type: "none" }; save(); renderSettings(); return; }
       if (t === "text") {
         s.seal = Object.assign({ type: "text", text: m.name || "", preset: C.sealSuggest(m.name), noin: true, center: C.sealCenterDefault(m.name) }, s.seal && s.seal.type === "text" ? s.seal : {});
+        if (!s.seal.userText) s.seal.text = m.name || s.seal.text;   // 屋号と同じに
         if (!s.seal.preset) s.seal.preset = s.seal.shape === "square" ? "kaku-classic" : "maru-lines";
         if (!s.seal.text) s.seal.text = m.name || "";
         save(); renderSettings(); return;
@@ -563,7 +564,7 @@
     $("lastBackup").textContent = s.lastBackup ? `最後のバックアップ：${new Date(s.lastBackup).toLocaleDateString("ja-JP")}` : "まだバックアップを書き出していません。";
     renderBuy();
   }
-  ME_FIELDS.forEach(k => { $(k).addEventListener("input", () => { data.me[k.slice(3)] = $(k).value; if (k === "me_reg") $("regErr").hidden = !data.me.reg || C.isRegNo(data.me.reg); if (k === "me_name" && data.settings.seal && data.settings.seal.type === "text" && !data.settings.seal.userText) { data.settings.seal.text = data.me.name; if (!$("tab-settings").hidden) { $("sealText").value = data.me.name; renderSealPreview(); } } save(); }); });
+  ME_FIELDS.forEach(k => { $(k).addEventListener("input", () => { data.me[k.slice(3)] = $(k).value; if (k === "me_reg") $("regErr").hidden = !data.me.reg || C.isRegNo(data.me.reg); if (k === "me_name" && data.settings.seal && data.settings.seal.type === "text") { data.settings.seal.text = data.me.name; data.settings.seal.userText = false; /* 印影の社名は「自分の情報」の屋号と同じにする（2026-11-28 ユーザー指示） */ if (!$("tab-settings").hidden) { $("sealText").value = data.me.name; renderSealPreview(); } } save(); }); });
   $("me_reg").addEventListener("blur", () => { data.me.reg = C.normalizeRegNo(data.me.reg); $("me_reg").value = data.me.reg; $("regErr").hidden = !data.me.reg || C.isRegNo(data.me.reg); save(); });
   $("yearInNo").onchange = () => { data.settings.yearInNo = $("yearInNo").checked; save(); };
   $("goTitle").onchange = () => { data.settings.go = $("goTitle").checked; save(); };
