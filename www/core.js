@@ -248,21 +248,23 @@
   const SEAL_FONTS = [
     ["koin", "古印体", '"Zen Antique","Hiragino Mincho ProN","Yu Mincho",serif', "fonts/ZenAntique-Regular.woff"],
     ["sho", "筆文字", '"Yuji Syuku","Hiragino Mincho ProN","Yu Mincho",serif', "fonts/YujiSyuku-Regular.woff"],
+    ["mai", "くずし字", '"Yuji Mai","Hiragino Mincho ProN","Yu Mincho",serif', "fonts/YujiMai-Regular.woff"],
     ["mincho", "明朝", '"Hiragino Mincho ProN","Hiragino Mincho Pro","Yu Mincho","YuMincho","MS Mincho",serif', ""],
     ["gothic", "ゴシック", '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif', ""],
   ];
 
   // 印影のプリセット（印章店 7 店の見本を調査 2026-11-27／28：角印は一重枠・縦書き右から・列の文字数を揃えて枡目を埋める、丸印は二重円＋回し文字＋中央に役職。
-  // 朱文＝朱の文字、白文＝朱地に白抜き（落款の定番）。印相体は文字が枠に接するほど太く詰める。書体は同梱フォント 2 種（古印体風・筆文字）
+  // 朱文＝朱の文字、白文＝朱地に白抜き（落款の定番）。印相体は文字が枠に接するほど太く詰める。書体は同梱フォント 3 種（古印体風・筆文字・くずし字）
   const SEAL_PRESETS = [
     ["kaku-koin", "角印・古印体", { shape: "square", font: "koin", stroke: 3.2, fill: 0.94 }],
     ["kaku-insou", "角印・印相風", { shape: "square", font: "sho", stroke: 4.4, fill: 1.0, heavy: true }],
     ["kaku-hakubun", "角印・白文", { shape: "square", font: "koin", stroke: 0, fill: 0.9, hakubun: true }],
+    ["kaku-kuzushi", "角印・くずし字", { shape: "square", font: "mai", stroke: 2.6, fill: 1.0, worn: true }],
     ["kaku-worn", "角印・朱肉", { shape: "square", font: "koin", stroke: 3.0, fill: 0.94, worn: true }],
     ["maru-mawashi", "丸印・回し文字", { shape: "round", font: "koin", stroke: 2.4, mawashi: true }],
     ["maru-lines", "丸印・横書き", { shape: "round", font: "sho", stroke: 2.2 }],
     ["maru-hakubun", "丸印・白文", { shape: "round", font: "koin", stroke: 0, hakubun: true }],
-    ["rakkan", "落款・縦長", { shape: "tall", font: "sho", stroke: 0, hakubun: true, worn: true }],
+    ["rakkan", "落款・縦長", { shape: "tall", font: "mai", stroke: 0, hakubun: true, worn: true }],
   ];
   // 古い id（ビルド 10 まで）→ 新しい id
   const SEAL_PRESET_ALIAS = { "kaku-classic": "kaku-koin", "kaku-bold": "kaku-insou", "maru-modern": "maru-lines" };

@@ -134,11 +134,12 @@ t("印影の文字割り：法人格（株式会社など）は 1 行・1 列に
   assert.deepStrictEqual(C.sealParts("株式会社"), { pre: "", body: "株式会社", post: "" });
   assert.strictEqual(C.sealSquareText("株式会社見本商事", true), "株式会社見本商事之印");
   assert.strictEqual(C.sealSquareText("見本商事", false), "見本商事");
-  assert.strictEqual(C.SEAL_FONTS.length, 4); assert.ok(C.SEAL_FONTS.filter(f => f[3]).length === 2);
+  assert.strictEqual(C.SEAL_FONTS.length, 5); assert.ok(C.SEAL_FONTS.filter(f => f[3]).length === 3);
 });
-t("印影のプリセット 8 種：角印は四角と之印、白文は朱地、回し文字は 1 文字ずつ円周、かすれはフィルター、古い id は新しい id に", () => {
-  assert.strictEqual(C.SEAL_PRESETS.length, 8);
+t("印影のプリセット 9 種：角印は四角と之印、白文は朱地、回し文字は 1 文字ずつ円周、かすれはフィルター、古い id は新しい id に", () => {
+  assert.strictEqual(C.SEAL_PRESETS.length, 9);
   const sv = id => P.sealSvg({ type: "text", text: "株式会社見本商事", preset: id });
+  assert.ok(sv("kaku-kuzushi").includes("<filter") && sv("kaku-kuzushi").includes("Yuji Mai"));
   assert.ok(/<rect/.test(sv("kaku-koin")) && sv("kaku-koin").includes(">之<") && sv("kaku-koin").includes(">印<"));
   assert.ok(!P.sealSvg({ type: "text", text: "見本商事", preset: "kaku-koin", noin: false }).includes(">之<"));
   assert.ok(sv("maru-mawashi").includes(">代<") && sv("maru-mawashi").includes(">役<") && (sv("maru-mawashi").match(/<g transform="rotate/g) || []).length === 8);

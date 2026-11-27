@@ -473,7 +473,7 @@
     chips($("sealChips"), [["none", "なし"], ["text", "文字から作る", purchased ? "" : "lock"], ["image", "写真から選ぶ", purchased ? "" : "lock"]], sealType, async t => {
       if (t === "none") { s.seal = { type: "none" }; save(); renderSettings(); return; }
       if (t === "text") {
-        s.seal = Object.assign({ type: "text", text: m.name || "", preset: "kaku-classic", noin: true, center: C.sealCenterDefault(m.name) }, s.seal && s.seal.type === "text" ? s.seal : {});
+        s.seal = Object.assign({ type: "text", text: m.name || "", preset: "kaku-kuzushi", noin: true, center: C.sealCenterDefault(m.name) }, s.seal && s.seal.type === "text" ? s.seal : {});
         if (!s.seal.preset) s.seal.preset = s.seal.shape === "square" ? "kaku-classic" : "maru-lines";
         if (!s.seal.text) s.seal.text = m.name || "";
         save(); renderSettings(); return;
