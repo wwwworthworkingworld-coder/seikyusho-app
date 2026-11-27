@@ -171,10 +171,21 @@ t("印影のおすすめと英字：社名に合う型、英字の語は切ら�
   assert.deepStrictEqual(["株式会社見本商事", "LUMINA合同会社", "株式会社ハウスクリーニング", "見本", "Sakura Works", "一般社団法人見本会"].map(C.sealSuggest), ["kaku-tensho", "maru-lines", "kaku-koin", "kaku-hakubun", "maru-lines", "kaku-tensho"]);
   assert.deepStrictEqual(C.sealColumns("LUMINA合同会社"), ["LUMINA", "合同会社", "之印"]);
   assert.deepStrictEqual(C.sealColumns("株式会社ABCデザイン"), ["株式会社", "ABCデ", "ザイン", "之印"]);
-  assert.deepStrictEqual(C.sealUnits("AB見本").map(u => u.w), [1, 1, 1]);
-  const sv = P.sealSvg({ type: "text", text: "LUMINA合同会社", preset: "kaku-tensho" });
-  assert.strictEqual((sv.match(/rotate\(90 /g) || []).length, 6);
+  assert.deepStrictEqual(C.sealUnits("AB見本").map(u => u.w), [1, 1, 1]); assert.deepStrictEqual(C.sealUnits("LUMINA").map(u => u.w), [4]);
+  const sv = P.sealSvg({ type: "text", text: "LUMINA合同会社", preset: "kaku-tensho", dir: "v" });
+  assert.ok(!/rotate\(90 /.test(sv) && (sv.match(/<(path|text) /g) || []).length === 12);           // 英字は正立で積む（回さない）
+  // 英字が主の社名は角印でも横書きが既定。向き・朱の色味・枠なしも選べる
+  assert.strictEqual(C.sealEffective({ preset: "kaku-tensho", text: "LUMINA合同会社" }).dir, "h");
+  assert.strictEqual(C.sealEffective({ preset: "kaku-tensho", text: "株式会社見本商事" }).dir, "v");
+  assert.deepStrictEqual(C.sealRows("株式会社見本商事"), ["株式会社", "見本商事", "之印"]);
+  assert.deepStrictEqual(C.sealRows("LUMINA合同会社", false), ["LUMINA", "合同会社"]);
+  const hz = P.sealSvg({ type: "text", text: "株式会社見本商事", preset: "kaku-tensho", dir: "h" });
+  const ys = [...hz.matchAll(/translate\(([\d.-]+) ([\d.-]+)\)/g)].map(m => +m[2]); assert.ok(new Set(ys.map(y => Math.round(y))).size <= 4);
+  assert.ok(P.sealSvg({ type: "text", text: "見本", preset: "kaku-tensho", color: "ai" }).includes("#1f3f8f"));
+  const nf = P.sealSvg({ type: "text", text: "見本", preset: "kaku-tensho", frame: "none" }); assert.ok(!nf.includes("<rect"));
+  assert.ok(C.SEAL_COLORS.length === 4 && C.SEAL_DIRS.length === 2 && C.SEAL_FRAMES.length === 3);
   assert.deepStrictEqual(C.sealLines("ABC商事株式会社"), ["ABC商事", "株式会社"]);
+  assert.strictEqual(C.sealNormalize(" Sakura  Works 株式 会社 "), "Sakura Works株式会社"); assert.deepStrictEqual(C.sealColumns("Sakura Works", false), ["Sakura", "Works"]); assert.deepStrictEqual(C.sealRows("Sakura Works", true), ["Sakura", "Works", "之印"]);
 });
 t("印影の組み合わせ：型の上に太さ・朱文/白文・枠・かすれを重ねられる", () => {
   const e = C.sealEffective({ preset: "kaku-tensho", weight: "heavy", ink: "haku", frame: "double", worn: true });
@@ -187,7 +198,7 @@ t("印影の組み合わせ：型の上に太さ・朱文/白文・枠・かす�
   assert.ok(sv({ preset: "rakkan", ink: "shu" }).includes('width="59"') && !sv({ preset: "rakkan", ink: "shu" }).includes('fill="#ffffff"'));
   assert.ok(sv({ preset: "maru-mawashi", ink: "haku" }).includes('r="47" fill="#c8372b"'));
   assert.ok(!sv({ preset: "kaku-tensho", worn: false }).includes("<filter") && sv({ preset: "kaku-tensho", worn: true }).includes("<filter"));
-  assert.ok(C.SEAL_WEIGHTS.length === 4 && C.SEAL_INKS.length === 2 && C.SEAL_FRAMES.length === 2);
+  assert.ok(C.SEAL_WEIGHTS.length === 4 && C.SEAL_INKS.length === 2 && C.SEAL_FRAMES.length === 3);
 });
 t("印影を同梱フォントの輪郭で描く：読み込むと <path> になり、縦書きの「ー」はフォントの縦書き字形、PDF でフォント不要", () => {
   const SF = require("../www/sealfont.js");

@@ -201,8 +201,10 @@
   // 印影の文字：法人格（株式会社など）・社名・「之印」を分けて扱う。印章店の見本では「株式会社」は 1 列（1 行）にまとめ、途中で切らない
   const CORP = /^(株式会社|有限会社|合同会社|合資会社|合名会社|一般社団法人|一般財団法人|公益社団法人|公益財団法人|特定非営利活動法人|NPO法人|医療法人|社会福祉法人|学校法人|宗教法人)/;
   const CORP_END = /(株式会社|有限会社|合同会社|合資会社|合名会社)$/;
+  // 印影の文字の正規化：空白は消すが、英字の語と語の間（Sakura Works）は 1 つ残して語の境にする
+  const sealNormalize = name => String(name || "").replace(/\s+/g, " ").trim().replace(/ (?![A-Za-z0-9])|(?<![A-Za-z0-9]) /g, "").slice(0, 16);
   function sealParts(name) {
-    const s = String(name || "").replace(/\s+/g, "").slice(0, 16);
+    const s = sealNormalize(name);
     if (!s) return null;
     let pre = "", body = s, post = "";
     const m = s.match(CORP); if (m && s.length > m[1].length) { pre = m[1]; body = s.slice(pre.length); }
@@ -211,9 +213,9 @@
   }
   // 文字列を n 個に、前の方を多めに均等に割る
   const splitEven = (str, n) => { const out = []; let i = 0; for (let k = 0; k < n; k++) { const len = Math.ceil((str.length - i) / (n - k)); out.push(str.slice(i, i + len)); i += len; } return out.filter(Boolean); };
-  // 英字のつながり（ABC、Works など）は縦書きで横倒しの 1 語として扱う：枡目は文字数の 0.55 倍ぶん（最低 1）。語の途中では切らない
+  // 英字のつながり（ABC、Works など）は 1 語として扱い、途中で切らない。縦書きでは 1 字ずつ正立で積む（印章店の英字角印と同じ）：枡目は文字数の 0.7 倍ぶん（最低 1）
   const LATIN_RUN = /[A-Za-z0-9&.'\-]+/g;
-  const sealUnits = str => { const out = []; let i = 0; for (const m of str.matchAll(LATIN_RUN)) { for (; i < m.index; i++) out.push({ t: str[i], w: 1 }); out.push({ t: m[0], w: Math.max(1, Math.round(m[0].length * 0.55)) }); i = m.index + m[0].length; } for (; i < str.length; i++) out.push({ t: str[i], w: 1 }); return out; };
+  const sealUnits = str => { const out = []; let i = 0; for (const m of str.matchAll(LATIN_RUN)) { for (; i < m.index; i++) out.push({ t: str[i], w: str[i] === " " ? 0.3 : 1 }); out.push({ t: m[0], w: Math.max(1, Math.round(m[0].length * 0.7)) }); i = m.index + m[0].length; } for (; i < str.length; i++) out.push({ t: str[i], w: str[i] === " " ? 0.3 : 1 }); return out; };   // 空白＝語の間の小さな隙間
   const unitsWeight = str => sealUnits(str).reduce((a, u) => a + u.w, 0);
   // 本体を 1 行（列）max 枡までに均等に割る（英字の語は切らない）
   const chunkBody = (body, max = 4) => {
@@ -223,10 +225,11 @@
     const n = Math.ceil(W / max), out = []; let cur = "", acc = 0, rem = W;
     units.forEach(u => {
       const cap = Math.ceil(rem / (n - out.length));             // 前の列ほど多めに（splitEven と同じ）
-      if (cur && acc + u.w > cap && out.length < n - 1) { out.push(cur); rem -= acc; cur = ""; acc = 0; }
+      if (cur && acc + u.w > cap && out.length < n - 1) { out.push(cur.trim()); rem -= acc; cur = ""; acc = 0; }
+      if (u.t === " " && !cur) return;                             // 列の頭の空白は捨てる
       cur += u.t; acc += u.w;
     });
-    if (cur) out.push(cur);
+    if (cur.trim()) out.push(cur.trim());
     return out;
   };
   // 丸印（横書き）の行割り：法人格は 1 行、社名は 4 文字までの行に均等、後ろの法人格も 1 行。4 行まで
@@ -268,7 +271,7 @@
     return "kaku-tensho";
   }
   // 角印の文字（1 本につなげたもの）
-  const sealSquareText = (name, noin) => { const s = String(name || "").replace(/\s+/g, "").slice(0, 16); return s ? s + (noin ? "之印" : "") : ""; };
+  const sealSquareText = (name, noin) => { const s = sealNormalize(name); return s ? s + (noin ? "之印" : "") : ""; };
   // 印影の書体。file があるものはアプリに同梱したフォント（SIL OFL）を輪郭パスにして描く（PDF でも同じ見た目）。
   // 読み込めない間と Node の試験では、端末の書体（fallback）で描く
   const SEAL_FONTS = [
@@ -302,7 +305,19 @@
   // 利用者が型の上に重ねて選べるもの（組み合わせ自由：型 9 × 書体 6 × 太さ 4 × 朱文/白文 × 枠 2 × かすれ 2）
   const SEAL_WEIGHTS = [["thin", "細め"], ["normal", "標準"], ["bold", "太め"], ["heavy", "極太"]];
   const SEAL_INKS = [["shu", "朱文（赤い字）"], ["haku", "白文（白抜き）"]];
-  const SEAL_FRAMES = [["single", "一重"], ["double", "二重"]];
+  const SEAL_FRAMES = [["single", "一重"], ["double", "二重"], ["none", "枠なし"]];
+  const SEAL_COLORS = [["shu", "朱", "#c8372b"], ["beni", "深紅", "#a1211a"], ["ai", "藍", "#1f3f8f"], ["sumi", "墨", "#2a2a2a"]];
+  const SEAL_DIRS = [["v", "縦書き"], ["h", "横書き"]];
+  // 角印の横書きの行割り：法人格 1 行、社名は 5 文字までの行に均等。4 行まで
+  function sealRows(name, noin = true) {
+    const pt = sealParts(name); if (!pt) return [];
+    const { pre, body, post } = pt;
+    const room = Math.max(1, 4 - (pre ? 1 : 0) - (post ? 1 : 0) - (noin ? 1 : 0));
+    const max = Math.max(5, Math.ceil(unitsWeight(body) / room));
+    const rows = [pre, ...chunkBody(body, max), post].filter(Boolean);
+    if (noin) { const last = rows[rows.length - 1]; if (rows.length >= 2 && unitsWeight(last) <= 2 && !CORP.test(last) && !CORP_END.test(last)) rows[rows.length - 1] = last + "之印"; else rows.push("之印"); }
+    return rows.slice(0, 5);
+  }
   // 型（プリセット）に利用者の選択を重ねた、描画用の設定
   function sealEffective(seal) {
     const base = sealPreset((seal && seal.preset) || (seal && seal.shape === "square" ? "kaku-koin" : "maru-lines"))[2];
@@ -310,14 +325,17 @@
     if (!seal) return e;
     if (seal.ink === "haku") e.hakubun = true; else if (seal.ink === "shu") e.hakubun = false;
     if (seal.worn === true || seal.worn === false) e.worn = seal.worn;
-    if (seal.frame === "double") e.double = true; else if (seal.frame === "single") e.double = false;
+    if (seal.frame === "double") e.double = true; else if (seal.frame === "single") e.double = false; else if (seal.frame === "none") { e.double = false; e.noFrame = true; }
+    e.color = (SEAL_COLORS.find(x => x[0] === seal.color) || SEAL_COLORS[0])[2];
+    // 文字の向き：角印・落款は縦書きが既定。英字が主の社名は横書きを既定に（英字は横書きが自然）
+    e.dir = seal.dir === "h" || seal.dir === "v" ? seal.dir : (sealSuggest(seal.text) === "maru-lines" ? "h" : "v");
     const w = seal.weight || "normal";
     const baseHeavy = base.heavy === true ? 1.1 : (base.heavy || 0);
     const mul = { thin: 0.5, normal: 1, bold: 1.15, heavy: 1.3 }[w] || 1, add = { thin: 0, normal: 0, bold: 0.5, heavy: 0.9 }[w] || 0;
     e.heavy = w === "normal" ? base.heavy : Math.min(2.6, baseHeavy * mul + add);     // 太らせすぎると潰れるので上限 2.6
     if (w === "thin" && baseHeavy === 0) e.heavy = 0;
     e.stroke = +(((base.stroke || 0) * (w === "thin" ? 0.7 : w === "bold" ? 1.25 : w === "heavy" ? 1.5 : 1)).toFixed(2));
-    if (e.hakubun) e.stroke = 0;
+    if (e.hakubun || e.noFrame) e.stroke = 0;
     return e;
   }
 
@@ -469,6 +487,6 @@
     return bad;
   }
 
-  const api = { KINDS, PREFIX, FREE_DOCS, TRASH_DAYS, SALES_KINDS, DEFAULT_REDUCED, DUE_LABEL, hasDue, isSubtotal, subtotals, moveLine, duplicateLine, purgeTrash, trashDaysLeft, matchDoc, salesCsv, COLORS, WH_LIMIT, roundBy, hasPrice, lineAmount, calc, docCalcOpt, shownAmount, nextNo, defaultDue, isOverdue, setPaid, isRegNo, normalizeRegNo, convert, canCreate, freeLeft, reviewUnlocked, applyReviewCode, isPro, backup, restore, mergeDocs, sealLines, sealColumns, sealParts, sealSquareText, SEAL_FONTS, SEAL_PRESETS, SEAL_WEIGHTS, SEAL_INKS, SEAL_FRAMES, sealPreset, sealEffective, sealSuggest, sealUnits, sealCenterDefault, isReduced, groupByMonth, monthTotalLabel, clientSuggest, clientFromDoc, applyClient, recentClients, recentItems, shouldAskReview, backupWarning, meMissing, validate, fmtDate, yen, todayStr, HOLIDAY_TABLE_UNTIL, isHoliday, isBusinessDay, prevBusinessDay, businessDue, reminderDate, reminders, icsEvent, groupByClient, shiftDays, REMIND_OFFSETS, REMIND_HOURS };
+  const api = { KINDS, PREFIX, FREE_DOCS, TRASH_DAYS, SALES_KINDS, DEFAULT_REDUCED, DUE_LABEL, hasDue, isSubtotal, subtotals, moveLine, duplicateLine, purgeTrash, trashDaysLeft, matchDoc, salesCsv, COLORS, WH_LIMIT, roundBy, hasPrice, lineAmount, calc, docCalcOpt, shownAmount, nextNo, defaultDue, isOverdue, setPaid, isRegNo, normalizeRegNo, convert, canCreate, freeLeft, reviewUnlocked, applyReviewCode, isPro, backup, restore, mergeDocs, sealLines, sealColumns, sealParts, sealSquareText, SEAL_FONTS, SEAL_PRESETS, SEAL_WEIGHTS, SEAL_INKS, SEAL_FRAMES, SEAL_COLORS, SEAL_DIRS, sealRows, sealNormalize, sealPreset, sealEffective, sealSuggest, sealUnits, sealCenterDefault, isReduced, groupByMonth, monthTotalLabel, clientSuggest, clientFromDoc, applyClient, recentClients, recentItems, shouldAskReview, backupWarning, meMissing, validate, fmtDate, yen, todayStr, HOLIDAY_TABLE_UNTIL, isHoliday, isBusinessDay, prevBusinessDay, businessDue, reminderDate, reminders, icsEvent, groupByClient, shiftDays, REMIND_OFFSETS, REMIND_HOURS };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SeikyushoCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

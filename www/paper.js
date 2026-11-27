@@ -85,10 +85,10 @@
     const fontId = (C.SEAL_FONTS.find(f => f[0] === (seal.font || preset.font)) || C.SEAL_FONTS[0])[0];
     const font = C.SEAL_FONTS.find(f => f[0] === fontId)[2];
     const sf = SF(); const usePath = !!(sf && sf.has(fontId));
-    const red = preset.light ? "#e0493a" : "#c8372b";
+    const red = preset.color || (preset.light ? "#e0493a" : "#c8372b");
     const ink = preset.hakubun ? "#ffffff" : red;                  // 白文は朱地に白抜き
     const id = "s" + (++sealSeq) + Math.random().toString(36).slice(2, 6);
-    const text = String(seal.text || "").replace(/\s+/g, "").slice(0, 16);
+    const text = C.sealNormalize(seal.text);
     if (!text) return "";
     const E = esc;
     // 縁取り（太らせ）：型の太さ × 選んだ太さ。複雑な字（線が多い）ほど細くして潰れないようにする
@@ -137,14 +137,34 @@
         const stretch = Math.min(ch, (inner / rows) * 1.6);      // 短い列は伸ばすが、伸びすぎない
         let y = 50 - (stretch * n) / 2;
         us.forEach(u => {
+          if (u.t === " ") { y += stretch * u.w; return; }
           if (u.t.length === 1) { out += glyph(u.t, cx, y + stretch * 0.5, cw * fillK, stretch * (fillK + 0.03), true); y += stretch; return; }
-          // 英字の語：縦書きの決まりどおり横倒し（上から下へ読む）。1 字ずつ 90 度回して縦に並べる
-          const runH = stretch * u.w, lh = runH / u.t.length, lw = cw * 0.86;
-          [...u.t].forEach((c2, i) => {
-            const cy = y + lh * (i + 0.5);
-            out += `<g transform="rotate(90 ${cx.toFixed(2)} ${cy.toFixed(2)})">${glyph(c2, cx, cy, lh * 0.98, lw)}</g>`;
-          });
+          // 英字の語：1 字ずつ正立で縦に積む（印章店の英字角印の定番。横倒しにはしない）
+          const runH = stretch * u.w, lh = runH / u.t.length, lw = cw * 0.88;
+          [...u.t].forEach((c2, i) => { out += glyph(c2, cx, y + lh * (i + 0.5), lw, lh * 0.96); });
           y += runH;
+        });
+      });
+      return out;
+    };
+    // 横書きの行を枡目に割り付ける（角印・落款の横書き）。x0..x1 × y0..y1 の内側、上の行から左→右
+    const rowsLayout = (rows, x0, x1, y0, y1, fillK) => {
+      const units = rows.map(r => C.sealUnits(r));
+      const weight = us => us.reduce((a, u) => a + u.w, 0);
+      const colsMax = Math.max(...units.map(weight));
+      const rh = (y1 - y0) / rows.length;
+      let out = "";
+      units.forEach((us, k) => {
+        const cy = y0 + rh * (k + 0.5);
+        const n = weight(us), cwAll = (x1 - x0) / n;
+        const stretch = Math.min(cwAll, ((x1 - x0) / colsMax) * 1.25);    // 短い行は広げるが、広げすぎない
+        let x = 50 - (stretch * n) / 2;
+        us.forEach(u => {
+          if (u.t === " ") { x += stretch * u.w; return; }
+          if (u.t.length === 1) { out += glyph(u.t, x + stretch * 0.5, cy, stretch * (fillK + 0.03), rh * fillK, false); x += stretch; return; }
+          const runW = stretch * u.w, lw = runW / u.t.length;
+          [...u.t].forEach((c2, i) => { out += glyph(c2, x + lw * (i + 0.5), cy, lw * 0.96, rh * fillK * 0.9); });
+          x += runW;
         });
       });
       return out;
@@ -154,9 +174,11 @@
       const cols = C.sealColumns(text, seal.noin !== false);
       const pad = preset.hakubun ? 9 : 10;                        // 枠と文字の間
       if (preset.hakubun) body += `<rect x="4" y="4" width="92" height="92" rx="2" fill="${red}"/>`;
-      else body += `<rect x="5" y="5" width="90" height="90" rx="1.5" fill="none" stroke="${red}" stroke-width="${preset.stroke}"/>`;
+      else if (!preset.noFrame) body += `<rect x="5" y="5" width="90" height="90" rx="1.5" fill="none" stroke="${red}" stroke-width="${preset.stroke}"/>`;
       if (preset.double) body += `<rect x="9.5" y="9.5" width="81" height="81" rx="1" fill="none" stroke="${ink}" stroke-width="1"/>`;
-      body += columns(cols, pad + (preset.double ? 3 : 0), 100 - pad - (preset.double ? 3 : 0), 100 - pad * 2 - (preset.double ? 6 : 0), preset.fill || 0.92);
+      const d = preset.double ? 3 : 0, p0 = preset.noFrame ? 6 : pad;
+      if (preset.dir === "h") body += rowsLayout(C.sealRows(text, seal.noin !== false), p0 + d, 100 - p0 - d, p0 + d, 100 - p0 - d, preset.fill || 0.92);
+      else body += columns(cols, p0 + d, 100 - p0 - d, 100 - p0 * 2 - d * 2, preset.fill || 0.92);
     } else if (preset.shape === "tall") {
       // 落款：縦長（幅 62）。社名を 1〜2 列に。白文が定番
       // 社名が長いときは法人格を外し、社名だけを 2〜3 列に（落款は名前だけを刻むのが普通）
@@ -165,9 +187,11 @@
       if (cols.length > 2 || cols.some(c => c.length > 5)) cols = C.sealColumns(bodyTxt, false);
       const x0 = 50 - 31, x1 = 50 + 31;
       if (preset.hakubun) body += `<rect x="${x0}" y="3" width="62" height="94" rx="2.5" fill="${red}"/>`;
-      else body += `<rect x="${x0 + 1.5}" y="4.5" width="59" height="91" rx="2" fill="none" stroke="${red}" stroke-width="${preset.stroke || 2.6}"/>`;
+      else if (!preset.noFrame) body += `<rect x="${x0 + 1.5}" y="4.5" width="59" height="91" rx="2" fill="none" stroke="${red}" stroke-width="${preset.stroke || 2.6}"/>`;
       if (preset.double) body += `<rect x="${x0 + 5}" y="8" width="52" height="84" rx="1.5" fill="none" stroke="${ink}" stroke-width="1"/>`;
-      body += columns(cols, x0 + 6 + (preset.double ? 2.5 : 0), x1 - 6 - (preset.double ? 2.5 : 0), 94 - 14 - (preset.double ? 5 : 0), 0.9);
+      const d = preset.double ? 2.5 : 0;
+      if (preset.dir === "h") body += rowsLayout(C.sealRows(text, false).slice(0, 5), x0 + 5 + d, x1 - 5 - d, 8 + d, 92 - d, 0.9);
+      else body += columns(cols, x0 + 6 + d, x1 - 6 - d, 94 - 14 - d * 2, 0.9);
     } else if (preset.mawashi) {
       // 外周に社名（上から時計回り）、内円、中央に役職（縦書き 1〜2 列）
       const center = String(seal.center || C.sealCenterDefault(seal.text)).slice(0, 8);
@@ -205,7 +229,7 @@
       const hs = lines.map(l => corp.test(l) ? fsSmall * 1.3 : fsBig * 1.1);
       const total = hs.reduce((x, y) => x + y, 0);
       if (preset.hakubun) body += `<circle cx="50" cy="50" r="47" fill="${red}"/>`;
-      else body += `<circle cx="50" cy="50" r="46" fill="none" stroke="${red}" stroke-width="${preset.stroke}"/>`;
+      else if (!preset.noFrame) body += `<circle cx="50" cy="50" r="46" fill="none" stroke="${red}" stroke-width="${preset.stroke}"/>`;
       if (preset.double) body += `<circle cx="50" cy="50" r="41.5" fill="none" stroke="${ink}" stroke-width="1"/>`;
       let y = 50 - total / 2;
       lines.forEach((l, k) => {

@@ -493,16 +493,20 @@
       const sug = C.sealSuggest(sl.text);
       [...C.SEAL_PRESETS].sort((x, y) => (x[0] === sug ? -1 : 0) - (y[0] === sug ? -1 : 0)).forEach(([id, label, def]) => {
         const b = document.createElement("button"); b.type = "button"; b.className = "seal-tile"; b.dataset.preset = id; b.setAttribute("aria-pressed", String(sl.preset === id));
-        b.innerHTML = Paper.sealSvg(Object.assign({}, sl, { preset: id, font: sl.font && sl.fontUser ? sl.font : def.font, weight: undefined, ink: undefined, frame: undefined, worn: undefined }), "64px") + `<span>${esc(label)}</span>` + (id === sug ? '<em class="sug">おすすめ</em>' : "");
+        b.innerHTML = Paper.sealSvg(Object.assign({}, sl, { preset: id, font: sl.font && sl.fontUser ? sl.font : def.font, weight: undefined, ink: undefined, frame: undefined, worn: undefined, dir: undefined }), "64px") + `<span>${esc(label)}</span>` + (id === sug ? '<em class="sug">おすすめ</em>' : "");
         // 型を選び直すと太さ・色・枠・かすれは型の既定に戻す（書体は自分で選んだものを保つ）
-        b.onclick = () => { sl.preset = id; if (!sl.fontUser) sl.font = def.font; delete sl.weight; delete sl.ink; delete sl.frame; delete sl.worn; save(); renderSettings(); };
+        b.onclick = () => { sl.preset = id; if (!sl.fontUser) sl.font = def.font; delete sl.weight; delete sl.ink; delete sl.frame; delete sl.worn; delete sl.dir; save(); renderSettings(); };
         tiles.appendChild(b);
       });
       const def = C.sealPreset(sl.preset)[2];
       chips($("sealFontChips"), C.SEAL_FONTS.map(([k, label]) => [k, label]), sl.font || def.font, v => { sl.font = v; sl.fontUser = true; save(); renderSettings(); });
+      const eff = C.sealEffective(sl);
+      $("sealDirRow").hidden = !(def.shape === "square" || def.shape === "tall");
+      chips($("sealDirChips"), C.SEAL_DIRS, eff.dir, v => { sl.dir = v; save(); renderSettings(); });
+      chips($("sealColorChips"), C.SEAL_COLORS.map(([k, label, hex]) => [k, `<span class="sw" style="background:${hex}"></span>${label}`]), sl.color || "shu", v => { sl.color = v; save(); renderSettings(); });
       chips($("sealWeightChips"), C.SEAL_WEIGHTS, sl.weight || "normal", v => { sl.weight = v; save(); renderSettings(); });
       chips($("sealInkChips"), C.SEAL_INKS, sl.ink || (def.hakubun ? "haku" : "shu"), v => { sl.ink = v; save(); renderSettings(); });
-      chips($("sealFrameChips"), C.SEAL_FRAMES, sl.frame || (def.double ? "double" : "single"), v => { sl.frame = v; save(); renderSettings(); });
+      chips($("sealFrameChips"), C.SEAL_FRAMES.filter(f => f[0] !== "none" || !eff.hakubun), sl.frame || (def.double ? "double" : "single"), v => { sl.frame = v; save(); renderSettings(); });
       $("sealFrameChips").parentElement.hidden = !!def.mawashi;
       $("sealWorn").checked = sl.worn === undefined ? !!def.worn : !!sl.worn;
       $("sealNoinRow").hidden = def.shape !== "square";
@@ -671,7 +675,7 @@
     sp.innerHTML = `<div class="sheet" style="all:unset">${m ? m[0] : ""}</div>`;
     sp.querySelectorAll(".seal").forEach(e => { e.style.position = "static"; });
   }
-  $("sealText").addEventListener("input", () => { const sl = data.settings.seal; if (sl && sl.type === "text") { sl.text = $("sealText").value; sl.userText = true; save(); renderSealPreview(); document.querySelectorAll("#sealTiles .seal-tile").forEach(b => { const id = b.dataset.preset, def = C.sealPreset(id)[2]; b.firstElementChild.outerHTML = Paper.sealSvg(Object.assign({}, sl, { preset: id, font: sl.fontUser ? sl.font : def.font, weight: undefined, ink: undefined, frame: undefined, worn: undefined }), "64px"); }); } });
+  $("sealText").addEventListener("input", () => { const sl = data.settings.seal; if (sl && sl.type === "text") { sl.text = $("sealText").value; sl.userText = true; save(); renderSealPreview(); document.querySelectorAll("#sealTiles .seal-tile").forEach(b => { const id = b.dataset.preset, def = C.sealPreset(id)[2]; b.firstElementChild.outerHTML = Paper.sealSvg(Object.assign({}, sl, { preset: id, font: sl.fontUser ? sl.font : def.font, weight: undefined, ink: undefined, frame: undefined, worn: undefined, dir: undefined }), "64px"); }); } });
   $("sealNoin").onchange = () => { const sl = data.settings.seal; if (sl && sl.type === "text") { sl.noin = $("sealNoin").checked; save(); renderSealPreview(); } };
   $("sealWorn").onchange = () => { const sl = data.settings.seal; if (sl && sl.type === "text") { sl.worn = $("sealWorn").checked; save(); renderSealPreview(); } };
   $("sealCenter").addEventListener("input", () => { const sl = data.settings.seal; if (sl && sl.type === "text") { sl.center = $("sealCenter").value; save(); renderSealPreview(); } });
