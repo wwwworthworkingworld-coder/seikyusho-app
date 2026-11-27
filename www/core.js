@@ -203,7 +203,7 @@
   const CORP_END = /(株式会社|有限会社|合同会社|合資会社|合名会社)$/;
   // 印影の文字の正規化：空白は消すが、英字の語と語の間（Sakura Works）は 1 つ残して語の境にする
   // 空白（全角も）・／・/ は「ここで列（行）を分ける」印として 1 つの空白に。利用者が列割りを自分で決められる
-  const sealNormalize = name => String(name || "").replace(/[\s／/]+/g, " ").trim().slice(0, 18);
+  const sealNormalize = name => String(name || "").replace(/[\s／/]+/g, " ").trim().slice(0, 24);
   // 利用者が区切った列（空白あり）。無ければ null（自動で割る）
   const sealManual = name => { const s = sealNormalize(name); return s.includes(" ") ? s.split(" ").filter(Boolean).map(x => x.slice(0, 8)) : null; };
   // 「之印」を付ける：最後の列が 2 文字以下（法人格でない）ならそこに続け、そうでなければ自分の列
@@ -247,9 +247,9 @@
     return [pre, ...chunkBody(body, max), post].filter(Boolean);
   }
   // 角印の列割り（右の列から読む）：株式会社 ／ 社名（4 文字まで、長ければ列を増やす）／ 之印。
-  // 「之印」は最後の列が 2 文字以下ならそこに続け、そうでなければ自分の列にする（印章店の「株式会社○○之印」の定番配置）。列は 4 つまで
+  // 「之印」は最後の列が 2 文字以下ならそこに続け、そうでなければ自分の列にする（印章店の「株式会社○○之印」の定番配置）。列は 4 つまで、長い社名は 5 つまで（自分で区切るときは 6 つ）
   function sealColumns(name, noin = true) {
-    const man = sealManual(name); if (man) return (noin ? addNoin(man) : man).slice(0, 5);
+    const man = sealManual(name); if (man) return (noin ? addNoin(man) : man).slice(0, 6);
     const pt = sealParts(name); if (!pt) return [];
     const { pre, body, post } = pt;
     const fixed = (pre ? 1 : 0) + (post ? 1 : 0);
@@ -259,7 +259,8 @@
     };
     let cols = build(4);
     if (cols.length > 4) cols = build(Math.max(5, Math.ceil(unitsWeight(body) / Math.max(1, 4 - fixed - (noin ? 1 : 0)))));
-    if (cols.length > 4) cols = splitEven(pre + body + post + (noin ? "之印" : ""), 4);
+    if (cols.length > 5) cols = build(Math.max(6, Math.ceil(unitsWeight(body) / Math.max(1, 5 - fixed - (noin ? 1 : 0)))));   // 長い社名は 5 列まで
+    if (cols.length > 5) cols = splitEven(pre + body + post + (noin ? "之印" : ""), 5);
     return cols;
   }
   // 社名に合った型のおすすめ（最初の提案。そこから自由に変えられる）

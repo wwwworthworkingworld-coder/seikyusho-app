@@ -192,7 +192,11 @@ t("印影のおすすめと英字：社名に合う型、英字の語は切ら�
   assert.deepStrictEqual(C.sealColumns("株式会社 見本 商事"), ["株式会社", "見本", "商事之印"]);
   assert.deepStrictEqual(C.sealColumns("株式会社　見本商事", false), ["株式会社", "見本商事"]);
   assert.deepStrictEqual(C.sealLines("見本／商事"), ["見本", "商事"]); assert.deepStrictEqual(C.sealRows("見本 商事 株式会社"), ["見本", "商事", "株式会社", "之印"]);
-  assert.strictEqual(C.sealManual("株式会社見本商事"), null); assert.deepStrictEqual(C.sealColumns("株式会社見本商事"), ["株式会社", "見本商事", "之印"]);
+  assert.strictEqual(C.sealManual("株式会社見本商事"), null);
+  // 長い社名：24 文字まで、自動は 5 列まで、法人格は切らない
+  const lg = C.sealColumns("特定非営利活動法人みほん地域支援センター"); assert.ok(lg.length >= 4 && lg.length <= 5 && lg[0] === "特定非営利活動法人" && lg[lg.length - 1].endsWith("之印"));
+  assert.ok(C.sealColumns("株式会社一二三四五六七八九十一二三四五六七八").length === 5);
+  assert.strictEqual(C.sealNormalize("一二三四五六七八九十一二三四五六七八九十一二三四五六").length, 24); assert.deepStrictEqual(C.sealColumns("株式会社見本商事"), ["株式会社", "見本商事", "之印"]);
   assert.ok(!P.sealSvg({ type: "text", text: "見本 商事", preset: "maru-mawashi" }).includes("> <"));
 });
 t("印影の組み合わせ：型の上に太さ・朱文/白文・枠・かすれを重ねられる", () => {
