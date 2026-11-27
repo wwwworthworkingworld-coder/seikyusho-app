@@ -675,7 +675,7 @@
   }
   function renderSealPreview() {
     const sp = $("sealPreview");
-    const m = Paper.paperHtml({ kind: "請求書", lines: [] }, {}, { seal: data.settings.seal }).match(/<div class="seal">[\s\S]*?<\/div>\s*<\/div>/);
+    const m = Paper.paperHtml({ kind: "請求書", lines: [] }, {}, { seal: data.settings.seal }).match(/<div class="seal(?: large)?">[\s\S]*?<\/div>\s*<\/div>/);   // 「大（30mm）」は class="seal large"
     sp.innerHTML = `<div class="sheet" style="all:unset">${m ? m[0] : ""}</div>`;
     sp.querySelectorAll(".seal").forEach(e => { e.style.position = "static"; });
   }

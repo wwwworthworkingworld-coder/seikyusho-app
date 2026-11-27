@@ -258,8 +258,10 @@
       return noin ? addNoin(cols) : cols;
     };
     let cols = build(4);
-    if (cols.length > 4) cols = build(Math.max(5, Math.ceil(unitsWeight(body) / Math.max(1, 4 - fixed - (noin ? 1 : 0)))));
-    if (cols.length > 5) cols = build(Math.max(6, Math.ceil(unitsWeight(body) / Math.max(1, 5 - fixed - (noin ? 1 : 0)))));   // 長い社名は 5 列まで
+    // 長い社名：1 列 6 文字までなら 5 列に広げ、それでも入らなければ 5 列に均等（文字は小さくなるので「大（30mm）」を勧める）
+    const W = unitsWeight(body), room4 = Math.max(1, 4 - fixed - (noin ? 1 : 0)), room5 = Math.max(1, 5 - fixed - (noin ? 1 : 0));
+    if (cols.length > 4 && Math.ceil(W / room4) <= 6) cols = build(Math.ceil(W / room4));            // 1 列 6 文字までなら 4 列のまま
+    if (cols.length > 4) cols = build(Math.max(5, Math.ceil(W / room5)));                             // それ以上は 5 列
     if (cols.length > 5) cols = splitEven(pre + body + post + (noin ? "之印" : ""), 5);
     return cols;
   }
