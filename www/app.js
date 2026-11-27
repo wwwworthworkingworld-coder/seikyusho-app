@@ -564,7 +564,8 @@
     $("lastBackup").textContent = s.lastBackup ? `最後のバックアップ：${new Date(s.lastBackup).toLocaleDateString("ja-JP")}` : "まだバックアップを書き出していません。";
     renderBuy();
   }
-  ME_FIELDS.forEach(k => { $(k).addEventListener("input", () => { data.me[k.slice(3)] = $(k).value; if (k === "me_reg") $("regErr").hidden = !data.me.reg || C.isRegNo(data.me.reg); if (k === "me_name" && data.settings.seal && data.settings.seal.type === "text") { data.settings.seal.text = data.me.name; data.settings.seal.userText = false; /* 印影の社名は「自分の情報」の屋号と同じにする（2026-11-28 ユーザー指示） */ if (!$("tab-settings").hidden) { $("sealText").value = data.me.name; renderSealPreview(); } } save(); }); });
+  ME_FIELDS.forEach(k => { $(k).addEventListener("input", () => { data.me[k.slice(3)] = $(k).value; if (k === "me_reg") $("regErr").hidden = !data.me.reg || C.isRegNo(data.me.reg); if (k === "me_name")
+    if (k === "me_name") refreshAutoLogo(); if (k === "me_name" && data.settings.seal && data.settings.seal.type === "text") { data.settings.seal.text = data.me.name; data.settings.seal.userText = false; /* 印影の社名は「自分の情報」の屋号と同じにする（2026-11-28 ユーザー指示） */ if (!$("tab-settings").hidden) { $("sealText").value = data.me.name; renderSealPreview(); } } save(); }); });
   $("me_reg").addEventListener("blur", () => { data.me.reg = C.normalizeRegNo(data.me.reg); $("me_reg").value = data.me.reg; $("regErr").hidden = !data.me.reg || C.isRegNo(data.me.reg); save(); });
   $("yearInNo").onchange = () => { data.settings.yearInNo = $("yearInNo").checked; save(); };
   $("goTitle").onchange = () => { data.settings.go = $("goTitle").checked; save(); };
@@ -721,6 +722,20 @@
   const Lg = window.SeikyushoLogo;
   let logoSpec = null;
   function logoName() { return (data.me.name || "").trim(); }
+  // 自動ロゴは屋号に追従：屋号を変えたら同じ型・色・書体で作り直す（入力が落ち着いてから 1 回。2026-11-28 ユーザー指示）
+  let logoTimer = 0;
+  function refreshAutoLogo() {
+    if (!data.settings.logoSpec) return;
+    clearTimeout(logoTimer);
+    logoTimer = setTimeout(async () => {
+      const name = logoName(); if (!name) return;
+      try {
+        data.settings.logo = await svgToPng(Lg.logoSvg(name, data.settings.logoSpec), 1024);
+        save();
+        if (!$("tab-settings").hidden) { $("logoPreview").src = data.settings.logo; $("logoPreview").hidden = false; }
+      } catch (e) { /* 作れなければ前のロゴのまま */ }
+    }, 600);
+  }
   function openLogoMaker() {
     if (!logoName()) { toast("先に屋号・名前を入れてください"); return; }
     logoSpec = data.settings.logoSpec ? Object.assign({}, data.settings.logoSpec) : Lg.randomSpec(Date.now() & 0xffff);
