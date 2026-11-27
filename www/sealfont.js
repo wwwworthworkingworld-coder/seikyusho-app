@@ -56,7 +56,7 @@
     const p = g.getPath(-adv / 2, cy, 1);
     const d = p.toPathData(4);
     const bb = p.getBoundingBox();          // 墨の範囲（枡目いっぱいに詰めるとき使う）
-    const out = { d, rotated, empty: !d, x1: bb.x1, y1: bb.y1, x2: bb.x2, y2: bb.y2 };
+    const out = { d, rotated, empty: !d, x1: bb.x1, y1: bb.y1, x2: bb.x2, y2: bb.y2, n: p.commands.length };   // n＝線の複雑さ（太らせる量の目安）
     cache[key] = out;
     return out;
   }

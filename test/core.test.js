@@ -167,6 +167,28 @@ t("印影のプリセット 9 種：角印は四角と之印、白文は朱地�
   assert.strictEqual(P.sealSvg({ type: "text", text: "", preset: "kaku-koin" }), "");
   const a = sv("maru-lines"), b = sv("maru-lines"); assert.notStrictEqual(a.match(/id="(s\w+)/)?.[1], b.match(/id="(s\w+)/)?.[1] || "x");
 });
+t("印影のおすすめと英字：社名に合う型、英字の語は切らず横倒し", () => {
+  assert.deepStrictEqual(["株式会社見本商事", "LUMINA合同会社", "株式会社ハウスクリーニング", "見本", "Sakura Works", "一般社団法人見本会"].map(C.sealSuggest), ["kaku-tensho", "maru-lines", "kaku-koin", "kaku-hakubun", "maru-lines", "kaku-tensho"]);
+  assert.deepStrictEqual(C.sealColumns("LUMINA合同会社"), ["LUMINA", "合同会社", "之印"]);
+  assert.deepStrictEqual(C.sealColumns("株式会社ABCデザイン"), ["株式会社", "ABCデ", "ザイン", "之印"]);
+  assert.deepStrictEqual(C.sealUnits("AB見本").map(u => u.w), [1, 1, 1]);
+  const sv = P.sealSvg({ type: "text", text: "LUMINA合同会社", preset: "kaku-tensho" });
+  assert.strictEqual((sv.match(/rotate\(90 /g) || []).length, 6);
+  assert.deepStrictEqual(C.sealLines("ABC商事株式会社"), ["ABC商事", "株式会社"]);
+});
+t("印影の組み合わせ：型の上に太さ・朱文/白文・枠・かすれを重ねられる", () => {
+  const e = C.sealEffective({ preset: "kaku-tensho", weight: "heavy", ink: "haku", frame: "double", worn: true });
+  assert.ok(e.hakubun && e.double && e.worn && e.heavy > 2 && e.heavy <= 2.6 && e.stroke === 0);
+  const e2 = C.sealEffective({ preset: "kaku-kissou", weight: "thin" }); assert.ok(e2.heavy < 2 && e2.stroke < 3.6 && !e2.hakubun);
+  assert.deepStrictEqual(C.sealEffective({ preset: "kaku-koin" }).worn, true); assert.strictEqual(C.sealEffective({ preset: "kaku-koin", worn: false }).worn, false);
+  const sv = o => P.sealSvg(Object.assign({ type: "text", text: "株式会社見本商事" }, o));
+  assert.ok((sv({ preset: "kaku-tensho", frame: "double" }).match(/<rect/g) || []).length === 2);
+  assert.ok(sv({ preset: "maru-lines", ink: "haku" }).includes('r="47" fill="#c8372b"') && sv({ preset: "maru-lines", frame: "double" }).includes('r="41.5"'));
+  assert.ok(sv({ preset: "rakkan", ink: "shu" }).includes('width="59"') && !sv({ preset: "rakkan", ink: "shu" }).includes('fill="#ffffff"'));
+  assert.ok(sv({ preset: "maru-mawashi", ink: "haku" }).includes('r="47" fill="#c8372b"'));
+  assert.ok(!sv({ preset: "kaku-tensho", worn: false }).includes("<filter") && sv({ preset: "kaku-tensho", worn: true }).includes("<filter"));
+  assert.ok(C.SEAL_WEIGHTS.length === 4 && C.SEAL_INKS.length === 2 && C.SEAL_FRAMES.length === 2);
+});
 t("印影を同梱フォントの輪郭で描く：読み込むと <path> になり、縦書きの「ー」はフォントの縦書き字形、PDF でフォント不要", () => {
   const SF = require("../www/sealfont.js");
   const fs2 = require("fs");
@@ -178,7 +200,12 @@ t("印影を同梱フォントの輪郭で描く：読み込むと <path> にな
   assert.ok(SF.glyph("sho", "齋").d && SF.glyph("koin", "﨑").d);
   // 篆書：新字体「会」は旧字体「會」の字形で描く、かな「ハ」は古印体で代替、無い字は null
   assert.strictEqual(SF.glyph("tensho", "会").d, SF.glyph("tensho", "會").d); assert.ok(SF.glyph("tensho", "ハ").d === SF.glyph("koin", "ハ").d);
-  const tk = P.sealSvg({ type: "text", text: "株式会社ハーツ", preset: "kaku-kissou" }); assert.ok((tk.match(/<path /g) || []).length === 9 && tk.includes('stroke-width="2"') && tk.includes('stroke-width="0.5"'));
+  const tk = P.sealSvg({ type: "text", text: "株式会社ハーツ", preset: "kaku-kissou" }); assert.ok((tk.match(/<path /g) || []).length === 9 && /stroke-width="[01]\.\d+"/.test(tk));
+  // 線の多い字ほど縁取りが細い：「繊」＜「株」
+  const sw = ch => parseFloat(P.sealSvg({ type: "text", text: ch, preset: "kaku-kissou", noin: false }).match(/stroke-width="([\d.]+)" stroke-linejoin/)[1]);
+  assert.ok(sw("繊") < sw("株") && sw("株") < sw("印"));
+  // 英字は枡目に引き伸ばさない（em ボックスで描く）
+  assert.ok(P.sealSvg({ type: "text", text: "ABC", preset: "kaku-tensho", noin: false }).includes("<path"));
   const r = P.sealSvg({ type: "text", text: "見本工房", preset: "rakkan" }); assert.ok(r.includes("<path") && r.includes('fill="#ffffff"'));
   const r2 = P.sealSvg({ type: "text", text: "株式会社ハウスクリーニング", preset: "rakkan" }); assert.ok((r2.match(/<path /g) || []).length === 9);   // 長い社名は法人格を外す
   const m = P.sealSvg({ type: "text", text: "株式会社見本商事", preset: "maru-mawashi" }); assert.ok((m.match(/<path /g) || []).length === 8 + 6);

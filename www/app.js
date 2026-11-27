@@ -473,7 +473,7 @@
     chips($("sealChips"), [["none", "なし"], ["text", "文字から作る", purchased ? "" : "lock"], ["image", "写真から選ぶ", purchased ? "" : "lock"]], sealType, async t => {
       if (t === "none") { s.seal = { type: "none" }; save(); renderSettings(); return; }
       if (t === "text") {
-        s.seal = Object.assign({ type: "text", text: m.name || "", preset: "kaku-tensho", noin: true, center: C.sealCenterDefault(m.name) }, s.seal && s.seal.type === "text" ? s.seal : {});
+        s.seal = Object.assign({ type: "text", text: m.name || "", preset: C.sealSuggest(m.name), noin: true, center: C.sealCenterDefault(m.name) }, s.seal && s.seal.type === "text" ? s.seal : {});
         if (!s.seal.preset) s.seal.preset = s.seal.shape === "square" ? "kaku-classic" : "maru-lines";
         if (!s.seal.text) s.seal.text = m.name || "";
         save(); renderSettings(); return;
@@ -489,14 +489,22 @@
       $("sealText").value = sl.text || "";
       // プリセットは屋号を入れた実物のプレビューをタイルで並べ、1 タップで選ぶ
       const tiles = $("sealTiles"); tiles.innerHTML = "";
-      C.SEAL_PRESETS.forEach(([id, label, def]) => {
-        const b = document.createElement("button"); b.type = "button"; b.className = "seal-tile"; b.setAttribute("aria-pressed", String(sl.preset === id));
-        b.innerHTML = Paper.sealSvg(Object.assign({}, sl, { preset: id, font: sl.font && sl.fontUser ? sl.font : def.font }), "64px") + `<span>${esc(label)}</span>`;
-        b.onclick = () => { sl.preset = id; if (!sl.fontUser) sl.font = def.font; save(); renderSettings(); };
+      // 社名に合う型を先頭に「おすすめ」として出し、残りは順に。どれを選んでも下で書体・太さ・色・枠・かすれを変えられる
+      const sug = C.sealSuggest(sl.text);
+      [...C.SEAL_PRESETS].sort((x, y) => (x[0] === sug ? -1 : 0) - (y[0] === sug ? -1 : 0)).forEach(([id, label, def]) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "seal-tile"; b.dataset.preset = id; b.setAttribute("aria-pressed", String(sl.preset === id));
+        b.innerHTML = Paper.sealSvg(Object.assign({}, sl, { preset: id, font: sl.font && sl.fontUser ? sl.font : def.font, weight: undefined, ink: undefined, frame: undefined, worn: undefined }), "64px") + `<span>${esc(label)}</span>` + (id === sug ? '<em class="sug">おすすめ</em>' : "");
+        // 型を選び直すと太さ・色・枠・かすれは型の既定に戻す（書体は自分で選んだものを保つ）
+        b.onclick = () => { sl.preset = id; if (!sl.fontUser) sl.font = def.font; delete sl.weight; delete sl.ink; delete sl.frame; delete sl.worn; save(); renderSettings(); };
         tiles.appendChild(b);
       });
       const def = C.sealPreset(sl.preset)[2];
       chips($("sealFontChips"), C.SEAL_FONTS.map(([k, label]) => [k, label]), sl.font || def.font, v => { sl.font = v; sl.fontUser = true; save(); renderSettings(); });
+      chips($("sealWeightChips"), C.SEAL_WEIGHTS, sl.weight || "normal", v => { sl.weight = v; save(); renderSettings(); });
+      chips($("sealInkChips"), C.SEAL_INKS, sl.ink || (def.hakubun ? "haku" : "shu"), v => { sl.ink = v; save(); renderSettings(); });
+      chips($("sealFrameChips"), C.SEAL_FRAMES, sl.frame || (def.double ? "double" : "single"), v => { sl.frame = v; save(); renderSettings(); });
+      $("sealFrameChips").parentElement.hidden = !!def.mawashi;
+      $("sealWorn").checked = sl.worn === undefined ? !!def.worn : !!sl.worn;
       $("sealNoinRow").hidden = def.shape !== "square";
       $("sealNoin").checked = sl.noin !== false;
       $("sealCenterRow").hidden = !def.mawashi;
@@ -663,8 +671,9 @@
     sp.innerHTML = `<div class="sheet" style="all:unset">${m ? m[0] : ""}</div>`;
     sp.querySelectorAll(".seal").forEach(e => { e.style.position = "static"; });
   }
-  $("sealText").addEventListener("input", () => { const sl = data.settings.seal; if (sl && sl.type === "text") { sl.text = $("sealText").value; sl.userText = true; save(); renderSealPreview(); document.querySelectorAll("#sealTiles .seal-tile").forEach((b, i) => { const [id, , def] = C.SEAL_PRESETS[i]; b.firstElementChild.outerHTML = Paper.sealSvg(Object.assign({}, sl, { preset: id, font: sl.fontUser ? sl.font : def.font }), "64px"); }); } });
+  $("sealText").addEventListener("input", () => { const sl = data.settings.seal; if (sl && sl.type === "text") { sl.text = $("sealText").value; sl.userText = true; save(); renderSealPreview(); document.querySelectorAll("#sealTiles .seal-tile").forEach(b => { const id = b.dataset.preset, def = C.sealPreset(id)[2]; b.firstElementChild.outerHTML = Paper.sealSvg(Object.assign({}, sl, { preset: id, font: sl.fontUser ? sl.font : def.font, weight: undefined, ink: undefined, frame: undefined, worn: undefined }), "64px"); }); } });
   $("sealNoin").onchange = () => { const sl = data.settings.seal; if (sl && sl.type === "text") { sl.noin = $("sealNoin").checked; save(); renderSealPreview(); } };
+  $("sealWorn").onchange = () => { const sl = data.settings.seal; if (sl && sl.type === "text") { sl.worn = $("sealWorn").checked; save(); renderSealPreview(); } };
   $("sealCenter").addEventListener("input", () => { const sl = data.settings.seal; if (sl && sl.type === "text") { sl.center = $("sealCenter").value; save(); renderSealPreview(); } });
   $("addRate").onclick = () => {
     const r = Number($("newRate").value); if (!(r >= 0 && r <= 100)) { toast("0〜100 の数で入れてください"); return; }

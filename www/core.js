@@ -211,8 +211,24 @@
   }
   // 文字列を n 個に、前の方を多めに均等に割る
   const splitEven = (str, n) => { const out = []; let i = 0; for (let k = 0; k < n; k++) { const len = Math.ceil((str.length - i) / (n - k)); out.push(str.slice(i, i + len)); i += len; } return out.filter(Boolean); };
-  // 本体を 1 行 max 文字までの行に均等に割る
-  const chunkBody = (body, max = 4) => body ? splitEven(body, Math.ceil(body.length / max)) : [];
+  // 英字のつながり（ABC、Works など）は縦書きで横倒しの 1 語として扱う：枡目は文字数の 0.55 倍ぶん（最低 1）。語の途中では切らない
+  const LATIN_RUN = /[A-Za-z0-9&.'\-]+/g;
+  const sealUnits = str => { const out = []; let i = 0; for (const m of str.matchAll(LATIN_RUN)) { for (; i < m.index; i++) out.push({ t: str[i], w: 1 }); out.push({ t: m[0], w: Math.max(1, Math.round(m[0].length * 0.55)) }); i = m.index + m[0].length; } for (; i < str.length; i++) out.push({ t: str[i], w: 1 }); return out; };
+  const unitsWeight = str => sealUnits(str).reduce((a, u) => a + u.w, 0);
+  // 本体を 1 行（列）max 枡までに均等に割る（英字の語は切らない）
+  const chunkBody = (body, max = 4) => {
+    if (!body) return [];
+    const units = sealUnits(body), W = units.reduce((a, u) => a + u.w, 0);
+    if (W <= max) return [body];
+    const n = Math.ceil(W / max), out = []; let cur = "", acc = 0, rem = W;
+    units.forEach(u => {
+      const cap = Math.ceil(rem / (n - out.length));             // 前の列ほど多めに（splitEven と同じ）
+      if (cur && acc + u.w > cap && out.length < n - 1) { out.push(cur); rem -= acc; cur = ""; acc = 0; }
+      cur += u.t; acc += u.w;
+    });
+    if (cur) out.push(cur);
+    return out;
+  };
   // 丸印（横書き）の行割り：法人格は 1 行、社名は 4 文字までの行に均等、後ろの法人格も 1 行。4 行まで
   function sealLines(name) {
     const pt = sealParts(name); if (!pt) return [];
@@ -237,9 +253,19 @@
       return cols;
     };
     let cols = build(4);
-    if (cols.length > 4) cols = build(Math.max(5, Math.ceil(body.length / Math.max(1, 4 - fixed - (noin ? 1 : 0)))));
+    if (cols.length > 4) cols = build(Math.max(5, Math.ceil(unitsWeight(body) / Math.max(1, 4 - fixed - (noin ? 1 : 0)))));
     if (cols.length > 4) cols = splitEven(pre + body + post + (noin ? "之印" : ""), 4);
     return cols;
+  }
+  // 社名に合った型のおすすめ（最初の提案。そこから自由に変えられる）
+  // 英字が主 → 丸印・横書き（英字は横書きが自然）／カタカナが主 → 角印・古印体（かなの字形がある）／漢字 2〜3 文字の屋号 → 角印・白文／法人格つき・漢字 → 角印・篆書体
+  function sealSuggest(name) {
+    const pt = sealParts(name); if (!pt) return "kaku-tensho";
+    const body = pt.body || "", latin = (body.match(/[A-Za-z0-9]/g) || []).length, kana = (body.match(/[\u3040-\u30ff]/g) || []).length, len = [...body].length;
+    if (len && latin >= len / 2) return "maru-lines";
+    if (len && kana >= len / 2) return "kaku-koin";
+    if (!pt.pre && !pt.post && len <= 3) return "kaku-hakubun";
+    return "kaku-tensho";
   }
   // 角印の文字（1 本につなげたもの）
   const sealSquareText = (name, noin) => { const s = String(name || "").replace(/\s+/g, "").slice(0, 16); return s ? s + (noin ? "之印" : "") : ""; };
@@ -273,6 +299,27 @@
   // 丸印の中央の文字の既定：法人格で決める（印章店の慣行）
   const sealCenterDefault = name => /株式会社/.test(name || "") ? "代表取締役印" : /合同会社/.test(name || "") ? "代表社員之印" : /一般社団法人|一般財団法人|NPO法人|特定非営利活動法人/.test(name || "") ? "理事長印" : "代表者印";
   const sealPreset = id => SEAL_PRESETS.find(p => p[0] === (SEAL_PRESET_ALIAS[id] || id)) || SEAL_PRESETS[0];
+  // 利用者が型の上に重ねて選べるもの（組み合わせ自由：型 9 × 書体 6 × 太さ 4 × 朱文/白文 × 枠 2 × かすれ 2）
+  const SEAL_WEIGHTS = [["thin", "細め"], ["normal", "標準"], ["bold", "太め"], ["heavy", "極太"]];
+  const SEAL_INKS = [["shu", "朱文（赤い字）"], ["haku", "白文（白抜き）"]];
+  const SEAL_FRAMES = [["single", "一重"], ["double", "二重"]];
+  // 型（プリセット）に利用者の選択を重ねた、描画用の設定
+  function sealEffective(seal) {
+    const base = sealPreset((seal && seal.preset) || (seal && seal.shape === "square" ? "kaku-koin" : "maru-lines"))[2];
+    const e = Object.assign({}, base);
+    if (!seal) return e;
+    if (seal.ink === "haku") e.hakubun = true; else if (seal.ink === "shu") e.hakubun = false;
+    if (seal.worn === true || seal.worn === false) e.worn = seal.worn;
+    if (seal.frame === "double") e.double = true; else if (seal.frame === "single") e.double = false;
+    const w = seal.weight || "normal";
+    const baseHeavy = base.heavy === true ? 1.1 : (base.heavy || 0);
+    const mul = { thin: 0.5, normal: 1, bold: 1.15, heavy: 1.3 }[w] || 1, add = { thin: 0, normal: 0, bold: 0.5, heavy: 0.9 }[w] || 0;
+    e.heavy = w === "normal" ? base.heavy : Math.min(2.6, baseHeavy * mul + add);     // 太らせすぎると潰れるので上限 2.6
+    if (w === "thin" && baseHeavy === 0) e.heavy = 0;
+    e.stroke = +(((base.stroke || 0) * (w === "thin" ? 0.7 : w === "bold" ? 1.25 : w === "heavy" ? 1.5 : 1)).toFixed(2));
+    if (e.hakubun) e.stroke = 0;
+    return e;
+  }
 
   // 軽減税率の印（※）を付ける税率か。settings.reduced（既定 [8]）
   const isReduced = (rate, reduced) => (Array.isArray(reduced) ? reduced : DEFAULT_REDUCED).map(Number).includes(Number(rate));
@@ -422,6 +469,6 @@
     return bad;
   }
 
-  const api = { KINDS, PREFIX, FREE_DOCS, TRASH_DAYS, SALES_KINDS, DEFAULT_REDUCED, DUE_LABEL, hasDue, isSubtotal, subtotals, moveLine, duplicateLine, purgeTrash, trashDaysLeft, matchDoc, salesCsv, COLORS, WH_LIMIT, roundBy, hasPrice, lineAmount, calc, docCalcOpt, shownAmount, nextNo, defaultDue, isOverdue, setPaid, isRegNo, normalizeRegNo, convert, canCreate, freeLeft, reviewUnlocked, applyReviewCode, isPro, backup, restore, mergeDocs, sealLines, sealColumns, sealParts, sealSquareText, SEAL_FONTS, SEAL_PRESETS, sealPreset, sealCenterDefault, isReduced, groupByMonth, monthTotalLabel, clientSuggest, clientFromDoc, applyClient, recentClients, recentItems, shouldAskReview, backupWarning, meMissing, validate, fmtDate, yen, todayStr, HOLIDAY_TABLE_UNTIL, isHoliday, isBusinessDay, prevBusinessDay, businessDue, reminderDate, reminders, icsEvent, groupByClient, shiftDays, REMIND_OFFSETS, REMIND_HOURS };
+  const api = { KINDS, PREFIX, FREE_DOCS, TRASH_DAYS, SALES_KINDS, DEFAULT_REDUCED, DUE_LABEL, hasDue, isSubtotal, subtotals, moveLine, duplicateLine, purgeTrash, trashDaysLeft, matchDoc, salesCsv, COLORS, WH_LIMIT, roundBy, hasPrice, lineAmount, calc, docCalcOpt, shownAmount, nextNo, defaultDue, isOverdue, setPaid, isRegNo, normalizeRegNo, convert, canCreate, freeLeft, reviewUnlocked, applyReviewCode, isPro, backup, restore, mergeDocs, sealLines, sealColumns, sealParts, sealSquareText, SEAL_FONTS, SEAL_PRESETS, SEAL_WEIGHTS, SEAL_INKS, SEAL_FRAMES, sealPreset, sealEffective, sealSuggest, sealUnits, sealCenterDefault, isReduced, groupByMonth, monthTotalLabel, clientSuggest, clientFromDoc, applyClient, recentClients, recentItems, shouldAskReview, backupWarning, meMissing, validate, fmtDate, yen, todayStr, HOLIDAY_TABLE_UNTIL, isHoliday, isBusinessDay, prevBusinessDay, businessDue, reminderDate, reminders, icsEvent, groupByClient, shiftDays, REMIND_OFFSETS, REMIND_HOURS };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SeikyushoCore = api;
 })(typeof window !== "undefined" ? window : globalThis);
