@@ -488,16 +488,7 @@
       if (!sl.preset) sl.preset = sl.shape === "square" ? "kaku-classic" : "maru-lines";
       $("sealText").value = sl.text || "";
       // プリセットは屋号を入れた実物のプレビューをタイルで並べ、1 タップで選ぶ
-      const tiles = $("sealTiles"); tiles.innerHTML = "";
-      // 社名に合う型を先頭に「おすすめ」として出し、残りは順に。どれを選んでも下で書体・太さ・色・枠・かすれを変えられる
-      const sug = C.sealSuggest(sl.text);
-      [...C.SEAL_PRESETS].sort((x, y) => (x[0] === sug ? -1 : 0) - (y[0] === sug ? -1 : 0)).forEach(([id, label, def]) => {
-        const b = document.createElement("button"); b.type = "button"; b.className = "seal-tile"; b.dataset.preset = id; b.setAttribute("aria-pressed", String(sl.preset === id));
-        b.innerHTML = Paper.sealSvg(Object.assign({}, sl, { preset: id, font: sl.font && sl.fontUser ? sl.font : def.font, weight: undefined, ink: undefined, frame: undefined, worn: undefined, dir: undefined }), "64px") + `<span>${esc(label)}</span>` + (id === sug ? '<em class="sug">おすすめ</em>' : "");
-        // 型を選び直すと太さ・色・枠・かすれは型の既定に戻す（書体は自分で選んだものを保つ）
-        b.onclick = () => { sl.preset = id; if (!sl.fontUser) sl.font = def.font; delete sl.weight; delete sl.ink; delete sl.frame; delete sl.worn; delete sl.dir; save(); renderSettings(); };
-        tiles.appendChild(b);
-      });
+      renderSealTiles(sl);
       const def = C.sealPreset(sl.preset)[2];
       chips($("sealFontChips"), C.SEAL_FONTS.map(([k, label]) => [k, label]), sl.font || def.font, v => { sl.font = v; sl.fontUser = true; save(); renderSettings(); });
       const eff = C.sealEffective(sl);
@@ -669,13 +660,26 @@
     del.onclick = () => { if (!editingClient || !confirm(`${editingClient.name} を取引先の一覧から消しますか？（作った書類はそのまま残ります）`)) return; data.clients = data.clients.filter(c => c !== editingClient); editingClient = null; $("clientEdit").hidden = true; save(); renderClientList(); toast("消しました"); };
     $("clientEdit").insertBefore(del, $("clientEdit").lastElementChild);
   })();
+  // 印影の型のタイル（社名を入れた実物のプレビュー）。社名に合う型を先頭に「おすすめ」として出す
+  function renderSealTiles(sl) {
+    const tiles = $("sealTiles"); tiles.innerHTML = "";
+    // 社名に合う型を先頭に「おすすめ」として出し、残りは順に。どれを選んでも下で書体・太さ・色・枠・かすれを変えられる
+    const sug = C.sealSuggest(sl.text);
+    [...C.SEAL_PRESETS].sort((x, y) => (x[0] === sug ? -1 : 0) - (y[0] === sug ? -1 : 0)).forEach(([id, label, def]) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "seal-tile"; b.dataset.preset = id; b.setAttribute("aria-pressed", String(sl.preset === id));
+      b.innerHTML = Paper.sealSvg(Object.assign({}, sl, { preset: id, font: sl.font && sl.fontUser ? sl.font : def.font, weight: undefined, ink: undefined, frame: undefined, worn: undefined, dir: undefined }), "64px") + `<span>${esc(label)}</span>` + (id === sug ? '<em class="sug">おすすめ</em>' : "");
+      // 型を選び直すと太さ・色・枠・かすれは型の既定に戻す（書体は自分で選んだものを保つ）
+      b.onclick = () => { sl.preset = id; if (!sl.fontUser) sl.font = def.font; delete sl.weight; delete sl.ink; delete sl.frame; delete sl.worn; delete sl.dir; save(); renderSettings(); };
+      tiles.appendChild(b);
+    });
+  }
   function renderSealPreview() {
     const sp = $("sealPreview");
     const m = Paper.paperHtml({ kind: "請求書", lines: [] }, {}, { seal: data.settings.seal }).match(/<div class="seal">[\s\S]*?<\/div>\s*<\/div>/);
     sp.innerHTML = `<div class="sheet" style="all:unset">${m ? m[0] : ""}</div>`;
     sp.querySelectorAll(".seal").forEach(e => { e.style.position = "static"; });
   }
-  $("sealText").addEventListener("input", () => { const sl = data.settings.seal; if (sl && sl.type === "text") { sl.text = $("sealText").value; sl.userText = true; save(); renderSealPreview(); document.querySelectorAll("#sealTiles .seal-tile").forEach(b => { const id = b.dataset.preset, def = C.sealPreset(id)[2]; b.firstElementChild.outerHTML = Paper.sealSvg(Object.assign({}, sl, { preset: id, font: sl.fontUser ? sl.font : def.font, weight: undefined, ink: undefined, frame: undefined, worn: undefined, dir: undefined }), "64px"); }); } });
+  $("sealText").addEventListener("input", () => { const sl = data.settings.seal; if (sl && sl.type === "text") { sl.text = $("sealText").value; sl.userText = true; save(); renderSealPreview(); renderSealTiles(sl); } });
   $("sealNoin").onchange = () => { const sl = data.settings.seal; if (sl && sl.type === "text") { sl.noin = $("sealNoin").checked; save(); renderSealPreview(); } };
   $("sealCenter").addEventListener("input", () => { const sl = data.settings.seal; if (sl && sl.type === "text") { sl.center = $("sealCenter").value; save(); renderSealPreview(); } });
   $("addRate").onclick = () => {

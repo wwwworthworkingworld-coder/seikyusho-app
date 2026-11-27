@@ -187,7 +187,13 @@ t("印影のおすすめと英字：社名に合う型、英字の語は切ら�
   assert.ok(C.SEAL_COLORS.length === 4 && C.SEAL_DIRS.length === 2 && C.SEAL_FRAMES.length === 3 && C.SEAL_WORNS.length === 3);
   const hd = P.sealSvg({ type: "text", text: "見本", preset: "kaku-tensho", worn: "hand" }); assert.ok(hd.includes('scale="3.4"') && !P.sealSvg({ type: "text", text: "見本", preset: "kaku-koin", worn: true }).includes('scale="3.4"'));
   assert.deepStrictEqual(C.sealLines("ABC商事株式会社"), ["ABC商事", "株式会社"]);
-  assert.strictEqual(C.sealNormalize(" Sakura  Works 株式 会社 "), "Sakura Works株式会社"); assert.deepStrictEqual(C.sealColumns("Sakura Works", false), ["Sakura", "Works"]); assert.deepStrictEqual(C.sealRows("Sakura Works", true), ["Sakura", "Works", "之印"]);
+  assert.strictEqual(C.sealNormalize(" Sakura  Works／株式 会社 "), "Sakura Works 株式 会社"); assert.deepStrictEqual(C.sealColumns("Sakura Works", false), ["Sakura", "Works"]); assert.deepStrictEqual(C.sealRows("Sakura Works", true), ["Sakura", "Works", "之印"]);
+  // スペース（全角・／ も）で列を自分で決められる。之印は最後の列が短ければそこに続く
+  assert.deepStrictEqual(C.sealColumns("株式会社 見本 商事"), ["株式会社", "見本", "商事之印"]);
+  assert.deepStrictEqual(C.sealColumns("株式会社　見本商事", false), ["株式会社", "見本商事"]);
+  assert.deepStrictEqual(C.sealLines("見本／商事"), ["見本", "商事"]); assert.deepStrictEqual(C.sealRows("見本 商事 株式会社"), ["見本", "商事", "株式会社", "之印"]);
+  assert.strictEqual(C.sealManual("株式会社見本商事"), null); assert.deepStrictEqual(C.sealColumns("株式会社見本商事"), ["株式会社", "見本商事", "之印"]);
+  assert.ok(!P.sealSvg({ type: "text", text: "見本 商事", preset: "maru-mawashi" }).includes("> <"));
 });
 t("印影の組み合わせ：型の上に太さ・朱文/白文・枠・かすれを重ねられる", () => {
   const e = C.sealEffective({ preset: "kaku-tensho", weight: "heavy", ink: "haku", frame: "double", worn: true });

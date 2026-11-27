@@ -201,7 +201,7 @@
     } else if (preset.mawashi) {
       // 外周に社名（上から時計回り）、内円、中央に役職（縦書き 1〜2 列）
       const center = String(seal.center || C.sealCenterDefault(seal.text)).slice(0, 8);
-      const n = text.length;
+      const ring = text.replace(/ /g, ""), n = ring.length;                                   // 回し文字は区切りなしでつなげる
       if (preset.hakubun) body += `<circle cx="50" cy="50" r="47" fill="${red}"/>`;
       else body += `<circle cx="50" cy="50" r="46" fill="none" stroke="${red}" stroke-width="${preset.stroke}"/>`;
       body += `<circle cx="50" cy="50" r="27.5" fill="none" stroke="${ink}" stroke-width="1.3"/>`;
@@ -209,7 +209,7 @@
       const rr = 36.8, fs = Math.min(14.5, (2 * Math.PI * rr * 0.84) / Math.max(n, 7));
       const step = (fs * 1.12) / rr;                              // 1 文字分の角度
       const start = -((n - 1) * step) / 2;
-      [...text].forEach((c2, i) => {
+      [...ring].forEach((c2, i) => {
         const a2 = start + step * i;                               // 12 時を 0、時計回り
         const cx = 50 + rr * Math.sin(a2), cy = 50 - rr * Math.cos(a2);
         const deg = (a2 * 180) / Math.PI;
