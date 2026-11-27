@@ -109,6 +109,12 @@
           const cplx = g.n ? Math.max(0.35, Math.min(1, Math.pow(500 / g.n, 0.8))) : 1;
           const hv = strokeAttr(heavyBase * cplx * (g.fb ? 0.5 : 1));
           const latin = /^[\x20-\x7e\uff01-\uff5e]$/.test(ch);
+          if (latin && vert && g.x2 > g.x1) {
+            // 縦に積む英字：字形を縦横同じ倍率で枡目いっぱいに（細い枡でも読める大きさに）
+            const bw = g.x2 - g.x1, bh = g.y2 - g.y1, k = Math.min(w / bw, h / bh);
+            const mx = (g.x1 + g.x2) / 2, my = (g.y1 + g.y2) / 2;
+            return `<path d="${g.d}" transform="translate(${(cx - mx * k).toFixed(2)} ${(cy - my * k).toFixed(2)}) scale(${k.toFixed(3)})" fill="${ink}"${hv}/>`;
+          }
           if (preset.inkFit && !latin && g.x2 > g.x1) {
             // 篆書：印章店の割り付けどおり、1 文字の墨の範囲を枡目いっぱいに広げる（細長い字は 1.8 倍まで）
             const bw = g.x2 - g.x1, bh = g.y2 - g.y1, k = Math.max(bw, bh);
@@ -140,8 +146,8 @@
           if (u.t === " ") { y += stretch * u.w; return; }
           if (u.t.length === 1) { out += glyph(u.t, cx, y + stretch * 0.5, cw * fillK, stretch * (fillK + 0.03), true); y += stretch; return; }
           // 英字の語：1 字ずつ正立で縦に積む（印章店の英字角印の定番。横倒しにはしない）
-          const runH = stretch * u.w, lh = runH / u.t.length, lw = cw * 0.88;
-          [...u.t].forEach((c2, i) => { out += glyph(c2, cx, y + lh * (i + 0.5), lw, lh * 0.96); });
+          const runH = stretch * u.w, lh = runH / u.t.length, lw = cw * 0.9;
+          [...u.t].forEach((c2, i) => { out += glyph(c2, cx, y + lh * (i + 0.5), lw, lh * 0.9, true); });
           y += runH;
         });
       });
@@ -240,7 +246,9 @@
       });
     }
     // 朱肉の表情：輪郭を少し乱し（にじみ）、細かく欠けさせる（かすれ）
-    const worn = preset.worn ? `<filter id="${id}w" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="11" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.6" xChannelSelector="R" yChannelSelector="G" result="d"/><feTurbulence type="fractalNoise" baseFrequency="0.5" numOctaves="3" seed="7" result="n2"/><feColorMatrix in="n2" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.6 2.4" result="m"/><feComposite in="d" in2="m" operator="in"/></filter>` : "";
+    // 朱肉の表情：かすれ（軽い揺れ＋細かな欠け）／手彫り風（印章店の「吉相◎手彫り」のように線が大きくうねり、欠けも粗い）
+    const hand = preset.worn === "hand";
+    const worn = preset.worn ? `<filter id="${id}w" x="-6%" y="-6%" width="112%" height="112%"><feTurbulence type="fractalNoise" baseFrequency="${hand ? 0.35 : 0.9}" numOctaves="2" seed="11" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="${hand ? 3.4 : 1.6}" xChannelSelector="R" yChannelSelector="G" result="d"/><feTurbulence type="fractalNoise" baseFrequency="${hand ? 0.3 : 0.5}" numOctaves="3" seed="7" result="n2"/><feColorMatrix in="n2" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 ${hand ? -3 : -2.6} ${hand ? 2.9 : 2.4}" result="m"/><feComposite in="d" in2="m" operator="in"/></filter>` : "";
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="${size}" height="${size}" class="seal-svg" aria-label="印影">${worn ? `<defs>${worn}</defs><g filter="url(#${id}w)" opacity=".92">${body}</g>` : `<g opacity=".92">${body}</g>`}</svg>`;
   }
   // 印影の大きさ：標準 22mm／大 30mm（seal.size === "large"）

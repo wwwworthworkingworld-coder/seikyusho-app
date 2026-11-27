@@ -508,7 +508,7 @@
       chips($("sealInkChips"), C.SEAL_INKS, sl.ink || (def.hakubun ? "haku" : "shu"), v => { sl.ink = v; save(); renderSettings(); });
       chips($("sealFrameChips"), C.SEAL_FRAMES.filter(f => f[0] !== "none" || !eff.hakubun), sl.frame || (def.double ? "double" : "single"), v => { sl.frame = v; save(); renderSettings(); });
       $("sealFrameChips").parentElement.hidden = !!def.mawashi;
-      $("sealWorn").checked = sl.worn === undefined ? !!def.worn : !!sl.worn;
+      chips($("sealWornChips"), C.SEAL_WORNS, eff.worn === "hand" ? "hand" : !!eff.worn, v => { sl.worn = v; save(); renderSettings(); });
       $("sealNoinRow").hidden = def.shape !== "square";
       $("sealNoin").checked = sl.noin !== false;
       $("sealCenterRow").hidden = !def.mawashi;
@@ -677,7 +677,6 @@
   }
   $("sealText").addEventListener("input", () => { const sl = data.settings.seal; if (sl && sl.type === "text") { sl.text = $("sealText").value; sl.userText = true; save(); renderSealPreview(); document.querySelectorAll("#sealTiles .seal-tile").forEach(b => { const id = b.dataset.preset, def = C.sealPreset(id)[2]; b.firstElementChild.outerHTML = Paper.sealSvg(Object.assign({}, sl, { preset: id, font: sl.fontUser ? sl.font : def.font, weight: undefined, ink: undefined, frame: undefined, worn: undefined, dir: undefined }), "64px"); }); } });
   $("sealNoin").onchange = () => { const sl = data.settings.seal; if (sl && sl.type === "text") { sl.noin = $("sealNoin").checked; save(); renderSealPreview(); } };
-  $("sealWorn").onchange = () => { const sl = data.settings.seal; if (sl && sl.type === "text") { sl.worn = $("sealWorn").checked; save(); renderSealPreview(); } };
   $("sealCenter").addEventListener("input", () => { const sl = data.settings.seal; if (sl && sl.type === "text") { sl.center = $("sealCenter").value; save(); renderSealPreview(); } });
   $("addRate").onclick = () => {
     const r = Number($("newRate").value); if (!(r >= 0 && r <= 100)) { toast("0〜100 の数で入れてください"); return; }

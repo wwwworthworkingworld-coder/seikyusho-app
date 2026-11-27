@@ -174,8 +174,9 @@ t("印影のおすすめと英字：社名に合う型、英字の語は切ら�
   assert.deepStrictEqual(C.sealUnits("AB見本").map(u => u.w), [1, 1, 1]); assert.deepStrictEqual(C.sealUnits("LUMINA").map(u => u.w), [4]);
   const sv = P.sealSvg({ type: "text", text: "LUMINA合同会社", preset: "kaku-tensho", dir: "v" });
   assert.ok(!/rotate\(90 /.test(sv) && (sv.match(/<(path|text) /g) || []).length === 12);           // 英字は正立で積む（回さない）
-  // 英字が主の社名は角印でも横書きが既定。向き・朱の色味・枠なしも選べる
-  assert.strictEqual(C.sealEffective({ preset: "kaku-tensho", text: "LUMINA合同会社" }).dir, "h");
+  // 縦書きの型は英字でも縦のまま。向き・朱の色味・枠なしも選べる
+  assert.strictEqual(C.sealEffective({ preset: "kaku-tensho", text: "LUMINA合同会社" }).dir, "v");   // 英字でも縦書きのまま（横書きは選んだときだけ）
+  assert.strictEqual(C.sealEffective({ preset: "kaku-tensho", text: "LUMINA合同会社", dir: "h" }).dir, "h");
   assert.strictEqual(C.sealEffective({ preset: "kaku-tensho", text: "株式会社見本商事" }).dir, "v");
   assert.deepStrictEqual(C.sealRows("株式会社見本商事"), ["株式会社", "見本商事", "之印"]);
   assert.deepStrictEqual(C.sealRows("LUMINA合同会社", false), ["LUMINA", "合同会社"]);
@@ -183,7 +184,8 @@ t("印影のおすすめと英字：社名に合う型、英字の語は切ら�
   const ys = [...hz.matchAll(/translate\(([\d.-]+) ([\d.-]+)\)/g)].map(m => +m[2]); assert.ok(new Set(ys.map(y => Math.round(y))).size <= 4);
   assert.ok(P.sealSvg({ type: "text", text: "見本", preset: "kaku-tensho", color: "ai" }).includes("#1f3f8f"));
   const nf = P.sealSvg({ type: "text", text: "見本", preset: "kaku-tensho", frame: "none" }); assert.ok(!nf.includes("<rect"));
-  assert.ok(C.SEAL_COLORS.length === 4 && C.SEAL_DIRS.length === 2 && C.SEAL_FRAMES.length === 3);
+  assert.ok(C.SEAL_COLORS.length === 4 && C.SEAL_DIRS.length === 2 && C.SEAL_FRAMES.length === 3 && C.SEAL_WORNS.length === 3);
+  const hd = P.sealSvg({ type: "text", text: "見本", preset: "kaku-tensho", worn: "hand" }); assert.ok(hd.includes('scale="3.4"') && !P.sealSvg({ type: "text", text: "見本", preset: "kaku-koin", worn: true }).includes('scale="3.4"'));
   assert.deepStrictEqual(C.sealLines("ABC商事株式会社"), ["ABC商事", "株式会社"]);
   assert.strictEqual(C.sealNormalize(" Sakura  Works 株式 会社 "), "Sakura Works株式会社"); assert.deepStrictEqual(C.sealColumns("Sakura Works", false), ["Sakura", "Works"]); assert.deepStrictEqual(C.sealRows("Sakura Works", true), ["Sakura", "Works", "之印"]);
 });

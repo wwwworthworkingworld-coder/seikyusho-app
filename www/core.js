@@ -277,8 +277,8 @@
   const SEAL_FONTS = [
     ["tensho", "篆書", '"Chong Xi Small Seal","Zen Antique","Hiragino Mincho ProN",serif', "fonts/chongxi_seal.otf"],
     ["koin", "古印体", '"Zen Antique","Hiragino Mincho ProN","Yu Mincho",serif', "fonts/ZenAntique-Regular.woff"],
-    ["sho", "筆文字", '"Yuji Syuku","Hiragino Mincho ProN","Yu Mincho",serif', "fonts/YujiSyuku-Regular.woff"],
-    ["mai", "くずし字", '"Yuji Mai","Hiragino Mincho ProN","Yu Mincho",serif', "fonts/YujiMai-Regular.woff"],
+    ["sho", "楷書体", '"Yuji Syuku","Hiragino Mincho ProN","Yu Mincho",serif', "fonts/YujiSyuku-Regular.woff"],
+    ["mai", "行書体", '"Yuji Mai","Hiragino Mincho ProN","Yu Mincho",serif', "fonts/YujiMai-Regular.woff"],
     ["mincho", "明朝", '"Hiragino Mincho ProN","Hiragino Mincho Pro","Yu Mincho","YuMincho","MS Mincho",serif', ""],
     ["gothic", "ゴシック", '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif', ""],
   ];
@@ -288,12 +288,12 @@
   // 篆書は崇羲篆體（CC BY-ND、改変せず同梱）、他は Google Fonts の OFL）
   const SEAL_PRESETS = [
     ["kaku-tensho", "角印・篆書体", { shape: "square", font: "tensho", stroke: 3.2, fill: 0.9, inkFit: true, heavy: 1.0 }],
-    ["kaku-kissou", "角印・吉相体", { shape: "square", font: "tensho", stroke: 3.6, fill: 1.06, inkFit: true, heavy: 2.0 }],
+    ["kaku-kissou", "角印・印相体", { shape: "square", font: "tensho", stroke: 3.6, fill: 1.06, inkFit: true, heavy: 2.0 }],
     ["kaku-koin", "角印・古印体", { shape: "square", font: "koin", stroke: 3.0, fill: 0.94, worn: true }],
-    ["kaku-kuzushi", "角印・くずし字", { shape: "square", font: "mai", stroke: 2.6, fill: 1.0, worn: true }],
+    ["kaku-kuzushi", "角印・行書体", { shape: "square", font: "mai", stroke: 2.6, fill: 1.0, worn: true }],
     ["kaku-hakubun", "角印・白文", { shape: "square", font: "tensho", stroke: 0, fill: 0.86, hakubun: true, inkFit: true, heavy: 1.0 }],
     ["maru-mawashi", "丸印・篆書体", { shape: "round", font: "tensho", stroke: 2.6, mawashi: true, inkFit: true, heavy: 0.9 }],
-    ["maru-lines", "丸印・横書き", { shape: "round", font: "sho", stroke: 2.2 }],
+    ["maru-lines", "丸印・楷書体", { shape: "round", font: "sho", stroke: 2.2 }],
     ["maru-hakubun", "丸印・白文", { shape: "round", font: "koin", stroke: 0, hakubun: true }],
     ["rakkan", "落款・縦長", { shape: "tall", font: "mai", stroke: 0, hakubun: true, worn: true }],
   ];
@@ -308,6 +308,7 @@
   const SEAL_FRAMES = [["single", "一重"], ["double", "二重"], ["none", "枠なし"]];
   const SEAL_COLORS = [["shu", "朱", "#c8372b"], ["beni", "深紅", "#a1211a"], ["ai", "藍", "#1f3f8f"], ["sumi", "墨", "#2a2a2a"]];
   const SEAL_DIRS = [["v", "縦書き"], ["h", "横書き"]];
+  const SEAL_WORNS = [[false, "なし"], [true, "かすれ"], ["hand", "手彫り風"]];
   // 角印の横書きの行割り：法人格 1 行、社名は 5 文字までの行に均等。4 行まで
   function sealRows(name, noin = true) {
     const pt = sealParts(name); if (!pt) return [];
@@ -324,11 +325,11 @@
     const e = Object.assign({}, base);
     if (!seal) return e;
     if (seal.ink === "haku") e.hakubun = true; else if (seal.ink === "shu") e.hakubun = false;
-    if (seal.worn === true || seal.worn === false) e.worn = seal.worn;
+    if (seal.worn === true || seal.worn === false || seal.worn === "hand") e.worn = seal.worn;
     if (seal.frame === "double") e.double = true; else if (seal.frame === "single") e.double = false; else if (seal.frame === "none") { e.double = false; e.noFrame = true; }
     e.color = (SEAL_COLORS.find(x => x[0] === seal.color) || SEAL_COLORS[0])[2];
-    // 文字の向き：角印・落款は縦書きが既定。英字が主の社名は横書きを既定に（英字は横書きが自然）
-    e.dir = seal.dir === "h" || seal.dir === "v" ? seal.dir : (sealSuggest(seal.text) === "maru-lines" ? "h" : "v");
+    // 文字の向き：角印・落款は縦書きが既定（英字でも 1 字ずつ正立で縦に積む）。横書きは選んだときだけ
+    e.dir = seal.dir === "h" ? "h" : "v";
     const w = seal.weight || "normal";
     const baseHeavy = base.heavy === true ? 1.1 : (base.heavy || 0);
     const mul = { thin: 0.5, normal: 1, bold: 1.15, heavy: 1.3 }[w] || 1, add = { thin: 0, normal: 0, bold: 0.5, heavy: 0.9 }[w] || 0;
@@ -487,6 +488,6 @@
     return bad;
   }
 
-  const api = { KINDS, PREFIX, FREE_DOCS, TRASH_DAYS, SALES_KINDS, DEFAULT_REDUCED, DUE_LABEL, hasDue, isSubtotal, subtotals, moveLine, duplicateLine, purgeTrash, trashDaysLeft, matchDoc, salesCsv, COLORS, WH_LIMIT, roundBy, hasPrice, lineAmount, calc, docCalcOpt, shownAmount, nextNo, defaultDue, isOverdue, setPaid, isRegNo, normalizeRegNo, convert, canCreate, freeLeft, reviewUnlocked, applyReviewCode, isPro, backup, restore, mergeDocs, sealLines, sealColumns, sealParts, sealSquareText, SEAL_FONTS, SEAL_PRESETS, SEAL_WEIGHTS, SEAL_INKS, SEAL_FRAMES, SEAL_COLORS, SEAL_DIRS, sealRows, sealNormalize, sealPreset, sealEffective, sealSuggest, sealUnits, sealCenterDefault, isReduced, groupByMonth, monthTotalLabel, clientSuggest, clientFromDoc, applyClient, recentClients, recentItems, shouldAskReview, backupWarning, meMissing, validate, fmtDate, yen, todayStr, HOLIDAY_TABLE_UNTIL, isHoliday, isBusinessDay, prevBusinessDay, businessDue, reminderDate, reminders, icsEvent, groupByClient, shiftDays, REMIND_OFFSETS, REMIND_HOURS };
+  const api = { KINDS, PREFIX, FREE_DOCS, TRASH_DAYS, SALES_KINDS, DEFAULT_REDUCED, DUE_LABEL, hasDue, isSubtotal, subtotals, moveLine, duplicateLine, purgeTrash, trashDaysLeft, matchDoc, salesCsv, COLORS, WH_LIMIT, roundBy, hasPrice, lineAmount, calc, docCalcOpt, shownAmount, nextNo, defaultDue, isOverdue, setPaid, isRegNo, normalizeRegNo, convert, canCreate, freeLeft, reviewUnlocked, applyReviewCode, isPro, backup, restore, mergeDocs, sealLines, sealColumns, sealParts, sealSquareText, SEAL_FONTS, SEAL_PRESETS, SEAL_WEIGHTS, SEAL_INKS, SEAL_FRAMES, SEAL_COLORS, SEAL_DIRS, SEAL_WORNS, sealRows, sealNormalize, sealPreset, sealEffective, sealSuggest, sealUnits, sealCenterDefault, isReduced, groupByMonth, monthTotalLabel, clientSuggest, clientFromDoc, applyClient, recentClients, recentItems, shouldAskReview, backupWarning, meMissing, validate, fmtDate, yen, todayStr, HOLIDAY_TABLE_UNTIL, isHoliday, isBusinessDay, prevBusinessDay, businessDue, reminderDate, reminders, icsEvent, groupByClient, shiftDays, REMIND_OFFSETS, REMIND_HOURS };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SeikyushoCore = api;
 })(typeof window !== "undefined" ? window : globalThis);
