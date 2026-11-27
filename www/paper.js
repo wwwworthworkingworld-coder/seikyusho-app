@@ -206,9 +206,9 @@
       else body += `<circle cx="50" cy="50" r="46" fill="none" stroke="${red}" stroke-width="${preset.stroke}"/>`;
       body += `<circle cx="50" cy="50" r="27.5" fill="none" stroke="${ink}" stroke-width="1.3"/>`;
       // 回し文字：1 文字ずつ円周に置く（パスでも同じ）。上端（12 時）を中心に時計回り
-      const rr = 36.8, fs = Math.min(14.5, (2 * Math.PI * rr * 0.84) / Math.max(n, 7));
-      const step = (fs * 1.12) / rr;                              // 1 文字分の角度
-      const start = -((n - 1) * step) / 2;
+      // 印章店の丸印どおり、社名は円周いっぱいに均等に回す（短い社名ほど 1 文字が大きい）。1 文字目が 12 時
+      const rr = 36.8, step = (2 * Math.PI) / Math.max(n, 1), fs = Math.min(15, (2 * Math.PI * rr) / Math.max(n, 1) * 0.8);
+      const start = 0;
       [...ring].forEach((c2, i) => {
         const a2 = start + step * i;                               // 12 時を 0、時計回り
         const cx = 50 + rr * Math.sin(a2), cy = 50 - rr * Math.cos(a2);
@@ -249,7 +249,10 @@
     // 朱肉の表情：かすれ（軽い揺れ＋細かな欠け）／手彫り風（印章店の「吉相◎手彫り」のように線が大きくうねり、欠けも粗い）
     const hand = preset.worn === "hand";
     const worn = preset.worn ? `<filter id="${id}w" x="-6%" y="-6%" width="112%" height="112%"><feTurbulence type="fractalNoise" baseFrequency="${hand ? 0.35 : 0.9}" numOctaves="2" seed="11" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="${hand ? 3.4 : 1.6}" xChannelSelector="R" yChannelSelector="G" result="d"/><feTurbulence type="fractalNoise" baseFrequency="${hand ? 0.3 : 0.5}" numOctaves="3" seed="7" result="n2"/><feColorMatrix in="n2" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 ${hand ? -3 : -2.6} ${hand ? 2.9 : 2.4}" result="m"/><feComposite in="d" in2="m" operator="in"/></filter>` : "";
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="${size}" height="${size}" class="seal-svg" aria-label="印影">${worn ? `<defs>${worn}</defs><g filter="url(#${id}w)" opacity=".92">${body}</g>` : `<g opacity=".92">${body}</g>`}</svg>`;
+    // 古印体の味：大和古印のように線の角を丸め（太らせて削る）、虫食いの小さな欠けを入れる。書体が古印体のときだけ
+    const koin = usePath && fontId === "koin" ? `<filter id="${id}k" x="-6%" y="-6%" width="112%" height="112%"><feMorphology in="SourceGraphic" operator="dilate" radius="0.75" result="a"/><feMorphology in="a" operator="erode" radius="0.6" result="b"/><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="5" result="kn"/><feColorMatrix in="kn" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -4 3.4" result="km"/><feComposite in="b" in2="km" operator="in" result="c"/><feTurbulence type="fractalNoise" baseFrequency="0.6" numOctaves="2" seed="3" result="kn2"/><feDisplacementMap in="c" in2="kn2" scale="1.2" xChannelSelector="R" yChannelSelector="G"/></filter>` : "";
+    const inner = koin ? `<g filter="url(#${id}k)">${body}</g>` : body;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="${size}" height="${size}" class="seal-svg" aria-label="印影"><defs>${worn}${koin}</defs>${worn ? `<g filter="url(#${id}w)" opacity=".92">${inner}</g>` : `<g opacity=".92">${inner}</g>`}</svg>`;
   }
   // 印影の大きさ：標準 22mm／大 30mm（seal.size === "large"）
   function sealHtml(seal) {
