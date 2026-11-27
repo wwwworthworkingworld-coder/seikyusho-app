@@ -134,25 +134,51 @@ t("印影の文字割り：法人格（株式会社など）は 1 行・1 列に
   assert.deepStrictEqual(C.sealParts("株式会社"), { pre: "", body: "株式会社", post: "" });
   assert.strictEqual(C.sealSquareText("株式会社見本商事", true), "株式会社見本商事之印");
   assert.strictEqual(C.sealSquareText("見本商事", false), "見本商事");
-  assert.strictEqual(C.SEAL_FONTS.length, 3);
+  assert.strictEqual(C.SEAL_FONTS.length, 4); assert.ok(C.SEAL_FONTS.filter(f => f[3]).length === 2);
 });
-t("印影のプリセット 6 種：角印は四角と之印、回し文字は textPath と中央の役職、かすれはフィルター、細枠は薄い朱", () => {
-  assert.strictEqual(C.SEAL_PRESETS.length, 6);
+t("印影のプリセット 8 種：角印は四角と之印、白文は朱地、回し文字は 1 文字ずつ円周、かすれはフィルター、古い id は新しい id に", () => {
+  assert.strictEqual(C.SEAL_PRESETS.length, 8);
   const sv = id => P.sealSvg({ type: "text", text: "株式会社見本商事", preset: id });
-  assert.ok(/<rect/.test(sv("kaku-classic")) && sv("kaku-classic").includes(">之<") && sv("kaku-classic").includes(">印<"));
-  assert.ok(!P.sealSvg({ type: "text", text: "見本商事", preset: "kaku-classic", noin: false }).includes(">之<"));
-  assert.ok(sv("maru-mawashi").includes("<textPath") && sv("maru-mawashi").includes(">代<") && sv("maru-mawashi").includes(">役<"));
+  assert.ok(/<rect/.test(sv("kaku-koin")) && sv("kaku-koin").includes(">之<") && sv("kaku-koin").includes(">印<"));
+  assert.ok(!P.sealSvg({ type: "text", text: "見本商事", preset: "kaku-koin", noin: false }).includes(">之<"));
+  assert.ok(sv("maru-mawashi").includes(">代<") && sv("maru-mawashi").includes(">役<") && (sv("maru-mawashi").match(/<g transform="rotate/g) || []).length === 8);
   assert.ok(P.sealSvg({ type: "text", text: "見本商事", preset: "maru-mawashi", center: "印" }).includes(">印<"));
-  assert.ok(sv("kaku-worn").includes("<filter") && sv("kaku-worn").includes("feTurbulence"));
-  assert.ok(sv("maru-modern").includes("#e0493a") && sv("maru-modern").includes("Maru Gothic"));
-  assert.ok(sv("kaku-bold").includes('stroke-width="4.6"') && (sv("kaku-bold").match(/<rect/g) || []).length === 1 && sv("kaku-bold").includes('stroke-linejoin'));
-  assert.ok(sv("kaku-worn").includes("feDisplacementMap") && sv("maru-mawashi").includes('r="29"'));
+  assert.ok(sv("kaku-worn").includes("<filter") && sv("kaku-worn").includes("feTurbulence") && sv("kaku-worn").includes("feDisplacementMap"));
+  assert.ok(sv("kaku-hakubun").includes('fill="#c8372b"/>') && sv("kaku-hakubun").includes('fill="#ffffff"') && !sv("kaku-hakubun").includes('stroke-width="0"'));
+  assert.ok(sv("maru-hakubun").includes('r="47" fill="#c8372b"') && sv("rakkan").includes('width="62"') && sv("rakkan").includes("<filter"));
+  assert.ok(sv("kaku-insou").includes('stroke-width="4.4"') && (sv("kaku-insou").match(/<rect/g) || []).length === 1 && sv("kaku-insou").includes('stroke-linejoin'));
+  assert.ok(sv("maru-mawashi").includes('r="27.5"'));
+  // 古い id（ビルド 10 までの保存データ）は新しいプリセットに読み替える
+  assert.strictEqual(C.sealPreset("kaku-classic")[0], "kaku-koin"); assert.strictEqual(C.sealPreset("kaku-bold")[0], "kaku-insou"); assert.strictEqual(C.sealPreset("maru-modern")[0], "maru-lines");
+  assert.ok(sv("kaku-classic") === sv("kaku-koin").replace(/id="s\w+"|#s\w+/g, "") || sv("kaku-classic").includes("之"));
   // 枡目：列ごとに文字が縦に並び（同じ x）、株式会社の 4 文字は同じ列
-  const m = sv("kaku-classic").match(/translate\(([\d.]+) [\d.]+\)[^>]*>(株|式|会|社)</g); assert.strictEqual(new Set(m.map(x => x.match(/\(([\d.]+)/)[1])).size, 1);
+  const m = sv("kaku-koin").match(/translate\(([\d.]+) [\d.]+\)[^>]*>(株|式|会|社)</g); assert.strictEqual(new Set(m.map(x => x.match(/\(([\d.]+)/)[1])).size, 1);
+  // 縦書きの記号（端末の書体で描くとき）：「ー」は 90 度回す、小さい「ッ」は右上に寄る
+  const k = P.sealSvg({ type: "text", text: "株式会社ハーツ", preset: "kaku-koin" });
+  assert.ok(/rotate\(90\)[^>]*>ー</.test(k)); assert.ok(!/rotate\(90\)[^>]*>ハ</.test(k));
+  const sm = P.sealSvg({ type: "text", text: "ハッピー", preset: "kaku-koin", noin: false }).match(/translate\(([\d.]+) ([\d.]+)\)[^>]*>(ハ|ッ)</g);
+  assert.ok(parseFloat(sm[1].match(/\(([\d.]+)/)[1]) > parseFloat(sm[0].match(/\(([\d.]+)/)[1]));
+  // 横書きの丸印では「ー」を回さない
+  assert.ok(!/rotate\(90\)/.test(P.sealSvg({ type: "text", text: "株式会社ハーツ", preset: "maru-lines" })));
   assert.deepStrictEqual(["株式会社見本", "合同会社見本", "見本工房", "一般社団法人見本"].map(C.sealCenterDefault), ["代表取締役印", "代表社員之印", "代表者印", "理事長印"]);
   assert.ok(P.sealSvg({ type: "text", text: "合同会社見本", preset: "maru-mawashi" }).includes(">社<"));
-  assert.strictEqual(P.sealSvg({ type: "text", text: "", preset: "kaku-classic" }), "");
+  assert.strictEqual(P.sealSvg({ type: "text", text: "", preset: "kaku-koin" }), "");
   const a = sv("maru-lines"), b = sv("maru-lines"); assert.notStrictEqual(a.match(/id="(s\w+)/)?.[1], b.match(/id="(s\w+)/)?.[1] || "x");
+});
+t("印影を同梱フォントの輪郭で描く：読み込むと <path> になり、縦書きの「ー」はフォントの縦書き字形、PDF でフォント不要", () => {
+  const SF = require("../www/sealfont.js");
+  const fs2 = require("fs");
+  C.SEAL_FONTS.filter(f => f[3]).forEach(f => { assert.ok(fs2.existsSync("www/" + f[3]), f[3]); SF.loadFile(f[0], "www/" + f[3]); });
+  const sv = P.sealSvg({ type: "text", text: "株式会社ハーツ", preset: "kaku-koin" });
+  assert.ok(!sv.includes("<text") && (sv.match(/<path /g) || []).length === 9);         // 株式会社＋ハーツ＋之印
+  assert.ok(!sv.includes("rotate(90)"));
+  const h = SF.glyph("koin", "ー", false), v = SF.glyph("koin", "ー", true); assert.notStrictEqual(h.d, v.d);
+  assert.ok(SF.glyph("sho", "齋").d && SF.glyph("koin", "﨑").d);
+  const r = P.sealSvg({ type: "text", text: "見本工房", preset: "rakkan" }); assert.ok(r.includes("<path") && r.includes('fill="#ffffff"'));
+  const r2 = P.sealSvg({ type: "text", text: "株式会社ハウスクリーニング", preset: "rakkan" }); assert.ok((r2.match(/<path /g) || []).length === 9);   // 長い社名は法人格を外す
+  const m = P.sealSvg({ type: "text", text: "株式会社見本商事", preset: "maru-mawashi" }); assert.ok((m.match(/<path /g) || []).length === 8 + 6);
+  assert.ok(P.paperHtml({ kind: "請求書", lines: [] }, {}, { seal: { type: "text", text: "見本", preset: "kaku-insou" } }).includes("vector-effect"));
+  C.SEAL_FONTS.forEach(f => { delete SF.fonts[f[0]]; });                                  // 以降の試験は端末の書体に戻す
 });
 t("月ごとの一覧：新しい月が先、請求書は差引額で合計、見積書は数えない", () => {
   const docs = [
@@ -218,9 +244,9 @@ t("書類の HTML：印影・ロゴ・色が反映され、HTML の特殊文字�
   assert.ok(!h.includes("<script>x")); assert.ok(h.includes("&lt;script&gt;"));
   assert.ok(h.includes("data:image/png;base64,AAAA")); assert.ok(h.includes("data:image/png;base64,BBBB")); assert.ok(h.includes("#8b2942"));
   const h2 = P.paperHtml(DOC, ME, { seal: { type: "text", text: "株式会社サンプル工房", preset: "maru-lines" } });
-  assert.ok(h2.includes("<svg")); assert.ok(h2.includes("<circle")); assert.ok(h2.includes(">株<") && h2.includes(">房<")); assert.ok(h2.includes("Hiragino Mincho"));
+  assert.ok(h2.includes("<svg")); assert.ok(h2.includes("<circle")); assert.ok(h2.includes(">株<") && h2.includes(">房<")); assert.ok(h2.includes("Yuji Syuku"));
   const h3 = P.paperHtml(DOC, ME, { seal: { type: "text", text: "株式会社見本商事", preset: "kaku-bold" } });
-  assert.ok(h3.includes("<rect")); assert.ok(h3.includes(">之<")); assert.ok(h3.includes("Hiragino Sans"));
+  assert.ok(h3.includes("<rect")); assert.ok(h3.includes(">之<")); assert.ok(h3.includes("Yuji Syuku"));
 });
 t("書類の HTML を PDF 用の 1 ページ文書に包む（A4・余白・フォント）", () => {
   const full = P.pdfDocument(P.paperHtml(DOC, ME, {}));
@@ -541,7 +567,7 @@ t("明細の日付列：1 行でも日付があれば「日付」列が出て、
   assert.ok(!h2.includes("<th>日付</th>") && (h2.match(/<tbody>(.*?)<\/tbody>/)[1].match(/<tr[^>]*>.*?<\/tr>/g)[0].match(/<td/g) || []).length === 6);
 });
 t("印影の大きさ：large で 30mm のクラス、既定は 22mm", () => {
-  const seal = { type: "text", text: "見本", preset: "kaku-classic" };
+  const seal = { type: "text", text: "見本", preset: "kaku-koin" };
   assert.ok(P.paperHtml({ kind: "請求書", lines: [] }, {}, { seal: Object.assign({ size: "large" }, seal) }).includes('<div class="seal large">'));
   assert.ok(P.paperHtml({ kind: "請求書", lines: [] }, {}, { seal }).includes('<div class="seal">'));
 });

@@ -861,4 +861,9 @@
   save(true).then(() => maybeAskReview(false));
   const first = location.hash.slice(1);
   showTab(TITLES[first] ? first : "docs");
+  // 印影の書体（同梱フォント）を読み込む。読み込み後に設定画面やプレビューが開いていれば描き直す
+  if (typeof SealFont !== "undefined") C.SEAL_FONTS.filter(f => f[3]).forEach(f => SealFont.load(f[0], f[3]).then(() => {
+    if (!$("tab-settings").hidden) renderSettings();
+    if (previewing) renderPreview();
+  }).catch(() => { /* 読めなければ端末の書体で描く */ }));
 })();

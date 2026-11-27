@@ -23,7 +23,7 @@
     ];
     localStorage.setItem("seikyusho-app-v1", JSON.stringify({ docs, clients: [{ name: "見本商事", honor: "御中", zip: "000-0000", addr: "東京都見本区見本町 4-5-6", dept: "総務部", person: "見本 花子", last: "2026-11-10T10:00:00.000Z" }, { name: "サンプル工房", honor: "様" }, { name: "みほんデザイン事務所", honor: "御中" }], items: [],
       me: { name: "サンプル工房", addr: "〒000-0000 東京都見本区見本町 1-2-3", tel: "03-0000-0000", mail: "info@example.com", reg: "T1234567890123", taxable: true, bank: "見本銀行 本店 普通 1234567 サンプルコウボウ" },
-      settings: { rounding: "floor", rates: [10, 8], reduced: [8], defaultRate: 10, color: q.get("color") || "navy", seal: { type: "text", text: "株式会社サンプル工房", preset: "kaku-classic", noin: true, center: "代表取締役印" }, logo: "", prefix: { "見積書": "Q", "納品書": "D", "請求書": "I", "領収書": "R" }, yearInNo: true, created: 5, lastBackup: "", launches: 1, reviewAsked: false } }));
+      settings: { rounding: "floor", rates: [10, 8], reduced: [8], defaultRate: 10, color: q.get("color") || "navy", seal: { type: "text", text: "株式会社サンプル工房", preset: "kaku-koin", noin: true, center: "代表取締役印" }, logo: "", prefix: { "見積書": "Q", "納品書": "D", "請求書": "I", "領収書": "R" }, yearInNo: true, created: 5, lastBackup: "", launches: 1, reviewAsked: false } }));
   }
   // 購入の試し：?buy=0 で未購入の画面
   let bought = q.get("buy") !== "0";

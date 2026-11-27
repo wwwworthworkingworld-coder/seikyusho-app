@@ -12,3 +12,5 @@ android/local.properties
 *.keystore
 *.jks
 _build/
+
+.claude/

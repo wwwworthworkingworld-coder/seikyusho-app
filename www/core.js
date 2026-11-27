@@ -243,21 +243,32 @@
   }
   // 角印の文字（1 本につなげたもの）
   const sealSquareText = (name, noin) => { const s = String(name || "").replace(/\s+/g, "").slice(0, 16); return s ? s + (noin ? "之印" : "") : ""; };
-  const SEAL_FONTS = [["mincho", "明朝", '"Hiragino Mincho ProN","Hiragino Mincho Pro","Yu Mincho","YuMincho","MS Mincho",serif'], ["gothic", "ゴシック", '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif'], ["maru", "丸ゴシック", '"Hiragino Maru Gothic ProN","Hiragino Maru Gothic Pro","Yu Gothic","Meiryo",sans-serif']];
-
-  // 印影のプリセット（印章店 7 店の見本を調査 2026-11-27：角印は一重枠・縦書き右から・列の文字数を揃えて枡目を埋める、丸印は二重円＋回し文字＋中央に役職。：角印＝社名＋「之印」の縦書き 2〜3 列、丸印＝外周に社名・中央に役職、書体は篆書・印相・古印・楷書が主流。
-  // 篆書・印相体は同梱できるライセンスのフォントが無いので、iOS 内蔵の明朝・ゴシック・丸ゴシックで枠・配置・かすれを変える）
-  const SEAL_PRESETS = [
-    ["kaku-classic", "角印・標準", { shape: "square", font: "mincho", stroke: 3.4, worn: false }],
-    ["kaku-bold", "角印・太字", { shape: "square", font: "gothic", stroke: 4.6, worn: false, heavy: true }],
-    ["kaku-worn", "角印・朱肉", { shape: "square", font: "mincho", stroke: 3.2, worn: true }],
-    ["maru-mawashi", "丸印・回し文字", { shape: "round", font: "mincho", stroke: 2.4, worn: false, mawashi: true }],
-    ["maru-lines", "丸印・横書き", { shape: "round", font: "mincho", stroke: 2.2, worn: false }],
-    ["maru-modern", "丸印・細枠", { shape: "round", font: "maru", stroke: 1.4, worn: false, light: true }],
+  // 印影の書体。file があるものはアプリに同梱したフォント（SIL OFL）を輪郭パスにして描く（PDF でも同じ見た目）。
+  // 読み込めない間と Node の試験では、端末の書体（fallback）で描く
+  const SEAL_FONTS = [
+    ["koin", "古印体", '"Zen Antique","Hiragino Mincho ProN","Yu Mincho",serif', "fonts/ZenAntique-Regular.woff"],
+    ["sho", "筆文字", '"Yuji Syuku","Hiragino Mincho ProN","Yu Mincho",serif', "fonts/YujiSyuku-Regular.woff"],
+    ["mincho", "明朝", '"Hiragino Mincho ProN","Hiragino Mincho Pro","Yu Mincho","YuMincho","MS Mincho",serif', ""],
+    ["gothic", "ゴシック", '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif', ""],
   ];
+
+  // 印影のプリセット（印章店 7 店の見本を調査 2026-11-27／28：角印は一重枠・縦書き右から・列の文字数を揃えて枡目を埋める、丸印は二重円＋回し文字＋中央に役職。
+  // 朱文＝朱の文字、白文＝朱地に白抜き（落款の定番）。印相体は文字が枠に接するほど太く詰める。書体は同梱フォント 2 種（古印体風・筆文字）
+  const SEAL_PRESETS = [
+    ["kaku-koin", "角印・古印体", { shape: "square", font: "koin", stroke: 3.2, fill: 0.94 }],
+    ["kaku-insou", "角印・印相風", { shape: "square", font: "sho", stroke: 4.4, fill: 1.0, heavy: true }],
+    ["kaku-hakubun", "角印・白文", { shape: "square", font: "koin", stroke: 0, fill: 0.9, hakubun: true }],
+    ["kaku-worn", "角印・朱肉", { shape: "square", font: "koin", stroke: 3.0, fill: 0.94, worn: true }],
+    ["maru-mawashi", "丸印・回し文字", { shape: "round", font: "koin", stroke: 2.4, mawashi: true }],
+    ["maru-lines", "丸印・横書き", { shape: "round", font: "sho", stroke: 2.2 }],
+    ["maru-hakubun", "丸印・白文", { shape: "round", font: "koin", stroke: 0, hakubun: true }],
+    ["rakkan", "落款・縦長", { shape: "tall", font: "sho", stroke: 0, hakubun: true, worn: true }],
+  ];
+  // 古い id（ビルド 10 まで）→ 新しい id
+  const SEAL_PRESET_ALIAS = { "kaku-classic": "kaku-koin", "kaku-bold": "kaku-insou", "maru-modern": "maru-lines" };
   // 丸印の中央の文字の既定：法人格で決める（印章店の慣行）
   const sealCenterDefault = name => /株式会社/.test(name || "") ? "代表取締役印" : /合同会社/.test(name || "") ? "代表社員之印" : /一般社団法人|一般財団法人|NPO法人|特定非営利活動法人/.test(name || "") ? "理事長印" : "代表者印";
-  const sealPreset = id => SEAL_PRESETS.find(p => p[0] === id) || SEAL_PRESETS[0];
+  const sealPreset = id => SEAL_PRESETS.find(p => p[0] === (SEAL_PRESET_ALIAS[id] || id)) || SEAL_PRESETS[0];
 
   // 軽減税率の印（※）を付ける税率か。settings.reduced（既定 [8]）
   const isReduced = (rate, reduced) => (Array.isArray(reduced) ? reduced : DEFAULT_REDUCED).map(Number).includes(Number(rate));
