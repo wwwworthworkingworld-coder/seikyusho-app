@@ -34,7 +34,7 @@ def run_chrome(args, timeout=120):
 
 def capture_app(query, folder):
     out = folder / "app.png"
-    run_chrome(["--window-size=500,956", "--force-device-scale-factor=3", "--virtual-time-budget=5000", f"--screenshot={out}", f"http://localhost:8768/frame?q={urllib.parse.quote(query)}"])
+    run_chrome(["--window-size=500,956", "--force-device-scale-factor=3", "--virtual-time-budget=9000", f"--screenshot={out}", f"http://localhost:8768/frame?q={urllib.parse.quote(query)}"])
     return Image.open(out).crop((0, 0, 1320, 2868)).convert("RGB")
 
 
@@ -43,7 +43,7 @@ def capture_sheet(folder):
     subprocess.run([str(NODE), str(ROOT / "tools" / "make_samples.js"), str(folder)], check=True, capture_output=True)
     html = folder / "0_請求書.html"
     out = folder / "sheet.png"
-    run_chrome(["--window-size=794,1123", "--force-device-scale-factor=2", "--virtual-time-budget=3000", f"--screenshot={out}", html.resolve().as_uri()])
+    run_chrome(["--window-size=794,1123", "--force-device-scale-factor=2", "--virtual-time-budget=6000", f"--screenshot={out}", html.resolve().as_uri()])
     return Image.open(out).convert("RGB")
 
 

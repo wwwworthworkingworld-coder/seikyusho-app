@@ -1,0 +1,8 @@
+崇羲篆體（Chong Xi Small Seal）version 1.00（2022-06-26）
+著作者：中央研究院 資訊科學研究所 文獻處理實驗室（台湾）「小學堂」
+配布元：https://xiaoxue.iis.sinica.edu.tw/chongxi/download.htm
+利用条件：https://xiaoxue.iis.sinica.edu.tw/chongxi/copyright.htm
+ライセンス：CC 姓名標示-禁止改作 3.0 台灣及其後版本（CC BY-ND 3.0 TW or later）
+　複製・頒布・送信・商用利用可。原作者の表示が必要。改変禁止。
+このアプリでは chongxi_seal.otf を一切改変せずそのまま同梱し、印影（篆書体・吉相体）の文字の輪郭を描くために使っています。
+日本の新字体で篆書に無い文字（会・国・沢 など）は、アプリ側で旧字体（會・國・澤 など）に読み替えて描いています（フォント自体は改変していません）。

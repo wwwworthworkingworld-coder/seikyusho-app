@@ -90,7 +90,7 @@
     const text = String(seal.text || "").replace(/\s+/g, "").slice(0, 16);
     if (!text) return "";
     const E = esc;
-    const heavy = preset.heavy ? ` stroke="${ink}" stroke-width="${usePath ? 1.1 : 0.9}" stroke-linejoin="round" vector-effect="non-scaling-stroke"` : "";
+    const heavy = preset.heavy ? ` stroke="${ink}" stroke-width="${usePath ? (preset.heavy === true ? 1.1 : preset.heavy) : 0.9}" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"` : "";
     // 縦書きの決まり（端末の書体で描くときの代替）：長音「ー」やダッシュ・括弧は 90 度回して縦線に、小さい仮名は右上に寄せる。パスで描くときはフォントの縦書き字形（vert）を使う
     const ROT = /^[ー〜～―‐－…‥（）()「」『』【】［］\[\]〈〉《》＜＞<>]$/;
     const SMALL = /^[ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ]$/;
@@ -100,7 +100,17 @@
       let sy = Math.min(1.6, h / fs), sx = Math.min(1.12, w / fs), rot = "", dx = 0, dy = 0;
       if (usePath) {
         const g = sf.glyph(fontId, ch, vert);
-        if (g && g.d) return `<path d="${g.d}" transform="translate(${cx.toFixed(2)} ${cy.toFixed(2)}) scale(${(fs * sx).toFixed(3)} ${(fs * sy).toFixed(3)})" fill="${ink}"${heavy}/>`;
+        if (g && g.d) {
+          const hv = g.fb && preset.heavy ? ` stroke="${ink}" stroke-width="0.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"` : heavy;   // 代替書体（かな）は細い縁取り
+          if (preset.inkFit && g.x2 > g.x1) {
+            // 篆書：印章店の割り付けどおり、1 文字の墨の範囲を枡目いっぱいに広げる（細長い字は 1.8 倍まで）
+            const bw = g.x2 - g.x1, bh = g.y2 - g.y1, k = Math.max(bw, bh);
+            const kx = Math.min(w / bw, (w / k) * 1.8), ky = Math.min(h / bh, (h / k) * 1.8);
+            const mx = (g.x1 + g.x2) / 2, my = (g.y1 + g.y2) / 2;
+            return `<path d="${g.d}" transform="translate(${(cx - mx * kx).toFixed(2)} ${(cy - my * ky).toFixed(2)}) scale(${kx.toFixed(3)} ${ky.toFixed(3)})" fill="${ink}"${hv}/>`;
+          }
+          return `<path d="${g.d}" transform="translate(${cx.toFixed(2)} ${cy.toFixed(2)}) scale(${(fs * sx).toFixed(3)} ${(fs * sy).toFixed(3)})" fill="${ink}"${hv}/>`;
+        }
         if (g && g.empty) return "";
       }
       if (vert && ROT.test(ch)) { rot = " rotate(90)"; [sx, sy] = [Math.min(1.12, h / fs), Math.min(1.6, w / fs)]; }
